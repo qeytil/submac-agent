@@ -3,7 +3,7 @@ name: Apply parted patch (self-dev)
 # The self-dev session commits a gzipped+base64 patch in small parts under tools/patch/<dir>
 # (the phone has no git and no Flutter), then dispatches this workflow. It joins the parts,
 # decodes, checks the patch applies cleanly, gates on flutter analyze errors, deletes the
-# parts and pushes everything to main. Analyzer errors land on the tracking issue (#44).
+# parts and pushes everything to main. Failures (and analyzer errors) land on issue #44.
 
 on:
   workflow_dispatch:
@@ -83,12 +83,23 @@ jobs:
           fi
 
       - name: Commit and push
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           rm -rf "${{ inputs.part_dir || 'tools/patch/s1' }}"
           git config user.name "Telesia (self-dev)"
           git config user.email "qeytilhassanahmed@gmail.com"
           git add -A
-          git commit -m "self-dev patch: green main, export_chat, notification center, CI housekeeping"
-          git push origin HEAD:main
+          git commit -m "self-dev patch: green main, export_chat, notification center, CI housekeeping" || {
+            echo "::error::git commit failed"
+            git status --short | head -20
+            gh issue comment 44 --body "Commit and push failed after a clean analyze. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
+            exit 1
+          }
+          git push origin HEAD:main || {
+            echo "::error::git push failed"
+            gh issue comment 44 --body "git push failed after commit. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
+            exit 1
+          }
           echo "### Pushed" >> "$GITHUB_STEP_SUMMARY"
           git log -1 --format='%H %s'
