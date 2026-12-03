@@ -1,14 +1,13 @@
 name: APK diagnose
 
-# One-off: runs the same Android prep as apk.yml, builds a release APK without the opencode
-# bundle, and posts the tail of the Gradle output to issue #44 so the failure can be read
-# back from the API. Delete once the APK workflow is green again.
+# One-off: runs the real build script with tracing, captures everything, and posts the tail of the
+# run to issue #44 so the failure can be read back from the API. Delete once the APK is green.
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   issues: write
 
 jobs:
@@ -17,6 +16,15 @@ jobs:
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
+
+      - name: Free disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/node_modules /opt/ghc /usr/local/.ghcup /usr/share/swift \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /usr/share/miniconda \
+            /usr/local/julia* /opt/az /usr/share/az_* /usr/local/share/chromium /opt/microsoft || true
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          df -h /
 
       - uses: actions/setup-java@v5
         with:
@@ -29,29 +37,21 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate platform folders
-        run: |
-          flutter create --org com.telesia --project-name agent --platforms android,ios .
-          rm -f test/widget_test.dart
-
-      - name: Make it Telesia (manifest, native code, resources, gradle, signing)
-        run: python3 tools/patch_android.py
-
-      - run: flutter pub get
-      - run: dart run flutter_launcher_icons
-
-      - name: Build (captured)
-        run: flutter build apk --release > build.txt 2>&1 || true
+      - name: Run the build script (traced)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash -x tools/build_apk.sh release true > build.txt 2>&1 || true
 
       - name: Post the tail to the tracking issue
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           {
-            echo "## APK build log tail (diagnose run)"
+            echo "## APK build (traced) tail"
             echo
             echo '```'
-            tail -140 build.txt
+            tail -120 build.txt
             echo '```'
           } > b.md
           gh issue comment 44 --body-file b.md
