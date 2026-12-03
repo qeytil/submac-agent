@@ -99,7 +99,7 @@ class TaskService : Service() {
             Intent(this, AlarmReceiver::class.java).putExtra("stop_all", "1"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         b.addAction(Notification.Action.Builder(
-            android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_stop), "Stop", stop).build())
+            android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_media_stop), "Stop", stop).build())
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         return b.build()
     }
