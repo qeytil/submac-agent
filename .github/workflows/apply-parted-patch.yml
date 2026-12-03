@@ -1,0 +1,82 @@
+name: Apply parted patch (self-dev)
+
+# The self-dev session commits a gzipped+base64 patch in small parts under tools/patch/<dir>
+# (the phone has no git and no Flutter), then dispatches this workflow. It joins the parts,
+# decodes, checks the patch applies cleanly, gates on flutter analyze errors, deletes the
+# parts and pushes everything to main.
+
+on:
+  workflow_dispatch:
+    inputs:
+      part_dir:
+        description: 'The folder with the .b64 parts, e.g. tools/patch/s1'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-parted-patch-${{ inputs.partDir }}
+  cancel-in-progress: true
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Join the parts and decode the patch
+        run: |
+          set -e
+          test -d "${{ inputs.partDir }}" || { echo "::error::no part dir"; exit 1; }
+          cat "${{ inputs.partDir }}"/*.b64 | tr -d '[:space:]' | base64 -d | gunzip > patch.diff
+          wc -c patch.diff
+
+      - name: What the patch touches
+        run: grep -E '^(---|\+\+\+) [^ ]' patch.diff | sort | uniq | head -60
+
+      - name: Check the patch applies cleanly
+        run: |
+          git apply --check patch.diff || { echo "::error::git apply --check failed"; exit 1; }
+          git apply patch.diff
+          git status --short | head -60
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+
+      - name: Generate platform folders
+        run: |
+          flutter create --org com.telesia --project-name agent --platforms android,ios .
+          rm -f test/widget_test.dart
+
+      - run: flutter pub get
+
+      - name: Analyze (push nothing while errors exist)
+        run: |
+          flutter analyze 2>&1 | tee analyze.txt || true
+          if grep -qE '^\s*error' analyze.txt; then
+            echo "::error::analyzer errors — the patch stays unpushed"
+            grep -E '^\s*error' analyze.txt | head -30
+            exit 1
+          fi
+
+      - name: Commit and push
+        run: |
+          rm -rf "${{ inputs.partDir }}"
+          git config user.name "Telesia (self-dev)"
+          git config user.email "qeytilhassanahmed@gmail.com"
+          git add -A
+          git commit -m "self-dev patch from ${{ inputs.partDir }}: green main, export_chat, notification center, CI housekeeping"
+          git push origin HEAD:main
+          echo "### Pushed" >> "$GITHUB_STEP_SUMMARY"
+          git log -1 --format='%H %s'
