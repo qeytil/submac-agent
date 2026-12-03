@@ -89,6 +89,7 @@ jobs:
           rm -rf "${{ inputs.part_dir || 'tools/patch/s1' }}"
           git config user.name "Telesia (self-dev)"
           git config user.email "qeytilhassanahmed@gmail.com"
+          rm -f patch.diff analyze.txt test.txt body.md
           git add -A
           git commit -m "self-dev patch: green main, export_chat, notification center, CI housekeeping" || {
             echo "::error::git commit failed"
