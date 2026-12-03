@@ -10,26 +10,32 @@ import 'package:flutter_test/flutter_test.dart';
 /// build tests: the binaries themselves only run on a device.
 void main() {
   final yml = File('.github/workflows/apk.yml').readAsStringSync();
+  // The bundling commands live in tools/build_apk.sh now; the workflow only runs the script.
+  final sh = File('tools/build_apk.sh').readAsStringSync();
   final kt = File('android_native/OpenCode.kt').readAsStringSync();
 
   group('APK workflow bundles the programs the tools call', () {
+    test('the workflow runs the build script', () {
+      expect(yml, contains('bash tools/build_apk.sh'));
+    });
+
     test('static aarch64 rg and curl, pinned by sha256, shipped as jniLibs', () {
-      expect(yml, contains('ripgrep-v15.0.1-aarch64-unknown-linux-musl.tar.gz'));
-      expect(yml, contains('curl-linux-aarch64-musl-8.23.0-1.tar.xz'));
-      expect(yml, contains('RG_SHA=dd3738a4b6e8df0fb3bc3edc5af352c4c39e0d97ad118a23e5176bdc5d48ba08'));
-      expect(yml, contains('CURL_SHA=e20f26e5b87c1883608f286f86bdabf39d3b8556e8a8e75dfe205e14bd206199'));
-      expect(RegExp(r'sha256sum -c').allMatches(yml).length, greaterThanOrEqualTo(2));
+      expect(sh, contains('ripgrep-v15.0.1-aarch64-unknown-linux-musl.tar.gz'));
+      expect(sh, contains('curl-linux-aarch64-musl-8.23.0-1.tar.xz'));
+      expect(sh, contains('RG_SHA=dd3738a4b6e8df0fb3bc3edc5af352c4c39e0d97ad118a23e5176bdc5d48ba08'));
+      expect(sh, contains('CURL_SHA=e20f26e5b87c1883608f286f86bdabf39d3b8556e8a8e75dfe205e14bd206199'));
+      expect(RegExp(r'sha256sum -c').allMatches(sh).length, greaterThanOrEqualTo(2));
       for (final so in ['libocrg.so', 'liboccurl.so', 'libocexec.so']) {
-        expect(yml, contains('"\$J/$so"'), reason: '$so copied into jniLibs/arm64-v8a');
-        expect(yml, contains('"**/$so"'), reason: '$so never stripped (keepDebugSymbols)');
+        expect(sh, contains('"\$J/$so"'), reason: '$so copied into jniLibs/arm64-v8a');
+        expect(sh, contains('"**/$so"'), reason: '$so never stripped (keepDebugSymbols)');
       }
-      expect(yml, contains("grep -q 'ARM aarch64.*static'"), reason: 'refuses a dynamic or wrong-arch binary');
-      expect(yml, contains('-gt 1000000'), reason: 'size check');
+      expect(sh, contains("grep -q 'ARM aarch64.*static'"), reason: 'refuses a dynamic or wrong-arch binary');
+      expect(sh, contains('-gt 1000000'), reason: 'size check');
     });
 
     test('the opencode launcher is built static from tracked source', () {
-      expect(yml, contains('aarch64-linux-gnu-gcc -static'));
-      expect(yml, contains('android_native/ocexec.c'));
+      expect(sh, contains('aarch64-linux-gnu-gcc -static'));
+      expect(sh, contains('android_native/ocexec.c'));
       final c = File('android_native/ocexec.c').readAsStringSync();
       expect(c, contains('/proc/self/exe'));
       expect(c, contains('libocld.so'));
