@@ -55,5 +55,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test -f /tmp/browser_eval.json || exit 0
-          gh release view browser-eval >/dev/null 2>&1 || gh release create browser-eval --title "browser_eval results" --notes "Latest browser_eval run on main." --prebase
+          gh release view browser-eval >/dev/null 2>&1 || gh release create browser-eval --title "browser_eval results" --notes "Latest browser_eval run on main." --prerelease
           gh release upload browser-eval /tmp/browser_eval.json /tmp/browser_eval.md --clobber
