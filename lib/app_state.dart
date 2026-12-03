@@ -40,6 +40,7 @@ import 'bot_agent/bot_agent_engine.dart';
 import 'services/byok.dart';
 import 'services/media_gen.dart';
 import 'services/media_providers.dart';
+import 'services/notif_center.dart';
 import 'services/cloud.dart';
 import 'services/llm_client.dart';
 import 'agent/core.dart';
@@ -62,6 +63,7 @@ import 'services/live_session.dart';
 import 'services/tools.dart';
 import 'services/truth.dart';
 import 'services/connector_tools.dart';
+import 'services/chat_export.dart';
 import 'services/doc_tools.dart';
 import 'services/mcp_client.dart';
 import 'services/memory_store.dart';
@@ -824,6 +826,7 @@ class AppState extends ChangeNotifier {
       BrowserJobs.names.contains(n) ||
       DocTools.names.contains(n) ||
       DocMaker.names.contains(n) ||
+      ChatExport.names.contains(n) ||
       SetupTools.names.contains(n) ||
       MediaCoder.names.contains(n) ||
       SkillLibrary.names.contains(n) ||

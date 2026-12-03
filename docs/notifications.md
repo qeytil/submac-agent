@@ -35,9 +35,29 @@ The ids are named in Dart too, in `NotifChannels` (`lib/services/notif_text.dart
   that has no label shows `Telesia · Getting ready` until Dart updates it.
 - **When it ends:** a separate notification with `NotifText.summary(reply)`. It takes the first meaningful lines
   (at most 3 lines and 240 characters) and drops markdown, headings, bullets, code blocks, cards, links, URLs, bot
-  tags (`@message`, `[no reply]`, `[needs you]`), greetings and "Here is…:" lines. A reply that is only a card uses
+  tags (`@message`, `[no reply]`, `[needs you]`), greetings and "Here is...:" lines. A reply that is only a card uses
   the card's title. `NotifText.result` stays silent for `[no reply]`, for a watcher's `NO_CHANGE` and for an empty
   reply. A reply that has only code says `Done: <task>`.
+
+## The owner's choices (NotifCenter, owner 2026-12-03)
+
+`NotifCenter` (`lib/services/notif_center.dart`) holds what the owner chooses in Settings > Notifications, and a
+recent list of results. Every result notification goes through one gate, `_noteAllowed`
+(`lib/state/notifications.dart`), before it reaches Android:
+
+1. **What to hear from:** Telesia, Bots and Teams can each be switched off. A switched-off sender posts nothing
+   (not even into the recent list).
+2. **Quiet hours:** a daily window (default 22:00 – 07:00, phone time, crosses midnight). Inside it, ordinary
+   results are not posted; they are recorded with a "held" mark so the morning catch-up shows them. Urgent notes —
+   a "[needs you]" team post, a missed bot call (the `high` flag) — still come through.
+3. **Recent:** the last 50 notifications (title, what it said, when, and whether quiet hours held it back), kept in
+   prefs so they survive a restart. A tap opens the same place the notification itself would have
+   (`SystemBridge.I.onNotificationTap`, payload `conv/<id>` / `botchat/<bot>` / `office/<team>`).
+
+Defaults keep the old behaviour: everything on, no quiet hours. The settings live on the Dart side; Android channels
+(`Notifier.kt`) are untouched, so their sound and vibration settings on the phone keep working. A push that arrives
+while the app is closed is drawn by `PushReceiver.kt` and does not pass the Dart gate — quiet hours are honoured on
+the phone only when Telesia can decide (results it posts itself).
 
 ## Where each notification comes from
 
@@ -148,3 +168,7 @@ so the code was checked by reading. The APK build is the compile check.
 channels and titles, faces, reply routing (`NotifRoute`), `BgRun.outreach`, and the routing of bot results, Telesia
 scheduled results, watcher silence, team posts and needs-you, replies from notifications for bot, Telesia and team
 chats, an unknown reply target, and team unattended rules. The engine is mocked.
+
+`test/notif_center_test.dart` covers the owner's choices: quiet-window maths (overnight, same-day, off, garbage
+strings), the gate (sender off, quiet holds a result, urgent passes), the recent list (cap, newest first, muted
+marks, clear, restart survival, json roundtrip).

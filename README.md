@@ -1,6 +1,6 @@
 # Telesia
 
-Agentic chat app (Android first, iOS later) built with Flutter. Version **1.4.0**.
+Agentic chat app (Android first, iOS later) built with Flutter. Version **1.13.142**.
 
 - ChatGPT-style UX: sidebar history, model picker, streaming replies, attachments, custom instructions, Live voice.
 - Replies: a short answer first, then cards (summary, draft, links, plan, choices, table, photos, images, receipt with Undo, confirm, file, code with Run). Cards render only when complete, with a shimmer placeholder and a soft spring fade-in.

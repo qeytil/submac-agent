@@ -10,7 +10,10 @@ import '../config.dart';
 import '../services/cloud.dart';
 import '../services/device_access.dart';
 import '../services/full_access.dart';
+import '../services/notif_center.dart';
+import '../services/notif_text.dart';
 import '../services/rewards.dart';
+import '../services/system_bridge.dart';
 import '../services/tools.dart';
 import '../services/wake_word.dart';
 import '../widgets/logo.dart';
@@ -22,10 +25,8 @@ import '../ui/feedback_words.dart';
 import 'files_screen.dart' show FilesScreen, FilesView;
 import '../widgets/sidebar.dart';
 import '../widgets/update_window.dart';
-import 'billing/billing_widgets.dart';
 import 'connectors_screen.dart';
 import 'feedback_screen.dart';
-import 'home_screen.dart' show TodayUsage;
 import 'inbox_screen.dart' show enterInviteCode;
 import 'logins_screen.dart';
 import 'memory_screen.dart';
@@ -279,20 +280,6 @@ class _AccountPage extends StatelessWidget {
   }
 }
 
-// ------------------------------------------------------------------ Plan & usage
-
-/// Placeholder home for Dev 2's Plan & usage screen (PLAN.md 2.4): today's usage, and the billing entry while
-/// billing is on. Dev 2 replaces the body.
-class _PlanPage extends StatelessWidget {
-  const _PlanPage();
-
-  @override
-  Widget build(BuildContext context) => const _Page('Plan & usage', [
-        _Group([TodayUsage()]),
-        BillingSettingsEntry(),
-      ]);
-}
-
 // ------------------------------------------------------------------ Language
 
 class _LanguagePage extends StatelessWidget {
@@ -500,12 +487,33 @@ class _PrivacyPage extends StatelessWidget {
 
 // ------------------------------------------------------------------ Notifications
 
+/// The owner's notification choices (owner 2026-12-03: one switch was not enough): what to hear from,
+/// quiet hours, and the recent list of results (including the ones quiet hours held back).
 class _NotificationsPage extends StatelessWidget {
   const _NotificationsPage();
+
+  static const _froms = [
+    (NotifFrom.agent, 'From Telesia', 'Answers and results of your own chats and tasks'),
+    (NotifFrom.bot, 'From bots', 'Your bots reporting back in their own chats'),
+    (NotifFrom.team, 'From teams', 'Team posts and questions for you'),
+  ];
+
+  static String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  Future<void> _pickTime(BuildContext context, NotifCenter c, {required bool start}) async {
+    final now = DateTime.now();
+    final t = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(DateTime(now.year, now.month, now.day, now.hour, now.minute)),
+    );
+    if (t == null) return;
+    await c.setQuietTime(start: start, value: '${t.hour}:${t.minute}');
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = _watchSettings(context);
+    final p = Palette.of(context);
     return _Page('Notifications', [
       _Group([
         SwitchListTile(
@@ -514,7 +522,78 @@ class _NotificationsPage extends StatelessWidget {
           onChanged: state.setNotifyWhenDone,
         ),
       ]),
+      // The center has its own listener: its toggles change without an AppState notify.
+      ListenableBuilder(
+        listenable: NotifCenter.I,
+        builder: (context, _) {
+          final c = NotifCenter.I;
+          return Column(children: [
+            _Group(_froms
+                .map((f) => SwitchListTile(
+                      title: Text(f.$2),
+                      subtitle: Text(f.$3, style: TextStyle(color: p.muted)),
+                      value: switch (f.$1) {
+                        NotifFrom.agent => c.allowAgent,
+                        NotifFrom.bot => c.allowBots,
+                        NotifFrom.team => c.allowTeams,
+                        _ => true,
+                      },
+                      onChanged: (v) => c.setAllow(f.$1, v),
+                    ))
+                .toList()),
+            _Group([
+              SwitchListTile(
+                title: const Text('Quiet hours'),
+                subtitle: Text('Results wait instead of ringing at night. Something that needs you still comes through.',
+                    style: TextStyle(color: p.muted)),
+                value: c.quietOn,
+                onChanged: (v) => c.setQuietOn(v),
+              ),
+              if (c.quietOn) ...[
+                ListTile(
+                  title: const Text('From'),
+                  trailing: Text(_hmQuiet(c.quietStart), style: TextStyle(color: p.muted)),
+                  onTap: () => _pickTime(context, c, start: true),
+                ),
+                ListTile(
+                  title: const Text('Until'),
+                  trailing: Text(_hmQuiet(c.quietEnd), style: TextStyle(color: p.muted)),
+                  onTap: () => _pickTime(context, c, start: false),
+                ),
+              ],
+            ]),
+            if (c.history.isNotEmpty)
+              _Group([
+                for (final n in c.history.take(8))
+                  ListTile(
+                    leading: n.muted ? Icon(Icons.notifications_paused_rounded, color: p.muted, size: 20) : null,
+                    title: Text(n.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text('${_when(n.at, now: DateTime.now())} · ${n.body}',
+                        maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.muted)),
+                    onTap: n.payload.isEmpty ? null : () => SystemBridge.I.onNotificationTap?.call(n.payload),
+                  ),
+                ListTile(
+                  title: Text(tr('Clear the list'), style: TextStyle(color: p.accent)),
+                  onTap: () => c.clearHistory(),
+                ),
+              ], title: 'Recent'),
+          ]);
+        },
+      ),
     ]);
+  }
+
+  static String _hmQuiet(String s) {
+    final n = NotifCenter.normTime(s);
+    return n ?? s;
+  }
+
+  static String _when(DateTime at, {required DateTime now}) {
+    final d = now.difference(at);
+    if (d.inMinutes < 1) return 'now';
+    if (d.inMinutes < 60) return '${d.inMinutes} min ago';
+    if (d.inHours < 24) return '${d.inHours} h ago';
+    return _hm(at);
   }
 }
 

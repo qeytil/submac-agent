@@ -237,6 +237,8 @@ extension AppStateAgentStream on AppState {
         );
       case 'images_to_pdf':
         return ('Making your PDF', none);
+      case 'export_chat':
+        return ('Saving this chat as a file', none);
       case 'prayer_times':
         return ('Checking prayer times', none);
       case 'hijri_date':

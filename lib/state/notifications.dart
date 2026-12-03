@@ -13,18 +13,31 @@ extension AppStateNotifications on AppState {
   /// The slot of Telesia's own result for a chat.
   static int agentNoteId(String convId) => 9400 + (convId.hashCode % 190).abs();
 
+  /// The notification center's gate: the sender switched off -> nothing at all; quiet hours -> held in the
+  /// recent list only; otherwise recorded and posted. Urgent notes (needs your OK, "[needs you]", a missed call)
+  /// always come through.
+  Future<bool> _noteAllowed(NotifFrom from, {required bool urgent, required String title, required String body, required String payload}) async {
+    final d = NotifCenter.I.decide(from, urgent: urgent);
+    if (d == NotifDecision.off) return false;
+    await NotifCenter.I.record(from: from, title: title, body: body, payload: payload, muted: d == NotifDecision.quiet);
+    return d == NotifDecision.show;
+  }
+
   /// A bot's message: its name, its face, a 1-3 line summary of [text] and an inline Reply into its private chat.
   /// [summarize] false: [text] is already one plain line (a missed call, a pause note).
   Future<void> _notifyBot(Bot b, String text, {bool reply = true, bool summarize = true, int? id, bool high = false}) async {
     final body = summarize ? NotifText.summary(text, fallback: text.trim().split('\n').first) : text.trim();
     if (body.isEmpty) return;
     final face = NotifFace.ofBot(b.id, b.name, b.look);
+    final title = NotifText.title(NotifFrom.bot, bot: b.name);
+    final payload = b.convId.isEmpty ? 'botchat/${b.id}' : 'conv/${b.convId}';
+    if (!await _noteAllowed(NotifFrom.bot, urgent: high, title: title, body: body, payload: payload)) return;
     await SystemBridge.I.notifyFrom(
         id: id ?? botNoteId(b),
         channel: NotifChannels.bots,
-        title: NotifText.title(NotifFrom.bot, bot: b.name),
+        title: title,
         body: body,
-        payload: b.convId.isEmpty ? 'botchat/${b.id}' : 'conv/${b.convId}',
+        payload: payload,
         reply: reply && b.convId.isNotEmpty,
         initial: face.initial,
         color: face.color,
@@ -36,28 +49,35 @@ extension AppStateNotifications on AppState {
   Future<void> _notifyAgent(String convId, String reply, {String task = '', bool failed = false}) async {
     final body = failed ? 'Couldn’t finish${task.isEmpty ? ' your task' : ' “${BgRun.title(task, fallback: '')}”'}. Open Telesia to see why.' : NotifText.result(reply, task: task);
     if (body.isEmpty) return;
+    const title = 'Telesia';
+    final payload = 'conv/$convId';
+    if (!await _noteAllowed(NotifFrom.agent, urgent: false, title: title, body: body, payload: payload)) return;
     await SystemBridge.I.notifyFrom(
         id: agentNoteId(convId),
         channel: NotifChannels.agent,
-        title: NotifText.title(NotifFrom.agent),
+        title: title,
         body: body,
-        payload: 'conv/$convId',
+        payload: payload,
         reply: true,
         initial: '',
         color: NotifFace.agentAccent);
   }
 
   /// A team post for the owner: "<Team>" with "<Bot>: message" in the team's conversation. [needs]: a "[needs you]"
-  /// post or a question for the owner (pops up). Nothing while the owner looks at that team.
+  /// post or a question for the owner (pops up, and quiet hours do not hold it). Nothing while the owner looks at
+  /// that team.
   Future<void> _officeNotify(Office o, Bot b, String text, {bool needs = false}) async {
     if (appVisible && viewingOffice == o.id) return;
     final body = NotifText.summary(text, max: 200, lines: 2, fallback: text.trim());
     if (body.isEmpty) return;
     final face = NotifFace.ofBot(b.id, b.name, b.look);
+    final team = NotifText.title(NotifFrom.team, team: o.name);
+    final payload = 'office/${o.id}';
+    if (!await _noteAllowed(NotifFrom.team, urgent: needs, title: team, body: '${b.name}: $body', payload: payload)) return;
     await SystemBridge.I.notifyTeam(
         id: teamNoteId(o),
         teamId: o.id,
-        team: NotifText.title(NotifFrom.team, team: o.name),
+        team: team,
         sender: b.name,
         text: body,
         initial: face.initial,

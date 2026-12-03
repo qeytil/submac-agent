@@ -1,0 +1,8 @@
+Analyzing submac-agent...                                       
+
+   info • Use a function declaration rather than a variable assignment to bind a function to a name. Try rewriting the closure assignment as a function declaration • lib/services/chat_export.dart:39:11 • prefer_function_declarations_over_variables
+   info • Unnecessary constructor invocation. Try using a collection literal • lib/services/web_tools.dart:324:18 • prefer_collection_literals
+   info • Unnecessary braces in a string interpolation. Try removing the braces • lib/widgets/model_picker.dart:62:13 • unnecessary_brace_in_string_interps
+   info • The import of 'package:agent/services/browser/page_model.dart' is unnecessary because all of the used elements are also provided by the import of 'package:agent/services/browser_agent.dart'. Try removing the import directive • test/browser_speed_test.dart:3:8 • unnecessary_import
+
+4 issues found. (ran in 27.8s)

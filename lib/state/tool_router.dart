@@ -480,6 +480,7 @@ extension AppStateTools on AppState {
       return r;
     }
     if (PhoneTools.names.contains(name)) return PhoneTools.execute(name, args);
+    if (name == ChatExport.tool) return _exportChat(args, convId);
     if (DocTools.names.contains(name)) return DocTools.execute(name, args);
     if (DocMaker.names.contains(name)) return DocMaker.execute(name, args);
     if (LifeTools.names.contains(name)) return LifeTools.execute(name, args);
@@ -892,5 +893,32 @@ extension AppStateTools on AppState {
     final forgedShell = name == ForgedTools.make ? ForgedTools.makeShellCode(args) : ForgedTools.shellCodeOf(name);
     if (forgedShell != null) return AgentTools.riskFor('run_shell', {'command': forgedShell});
     return AgentTools.riskFor(name, args);
+  }
+
+  /// export_chat: the calling chat as a Markdown transcript in Documents, ready to keep, share or print.
+  /// The whole chat when the model sends no count; with `last`, the newest N user+assistant turns.
+  Future<String> _exportChat(Map<String, dynamic> args, String? convId) async {
+    try {
+      final id = convId ?? currentId ?? '';
+      final list = _lists[id] ?? const <ChatMessage>[];
+      final convo = conversations.where((c) => c.id == id).firstOrNull;
+      final bot = Bots.I.byConv(id);
+      final title = (args['title'] ?? '').toString().trim();
+      final heading = title.isNotEmpty ? title : (convo?.title ?? bot?.name ?? 'Chat');
+      final who = bot?.name ?? 'Telesia';
+      final n = (args['last'] is num) ? (args['last'] as num).toInt() : 0;
+      final msgs = n > 0 ? list.where((m) => m.role == 'user' || m.role == 'assistant').toList().reversed.take(n).toList().reversed.toList() : list;
+      if (msgs.isEmpty) return 'Error: this chat has no messages to export yet.';
+      final md = ChatExport.markdown(heading, who, msgs);
+      final ws = await AgentTools.workspaceDir();
+      final dir = Directory('$ws/Documents');
+      await dir.create(recursive: true);
+      final base = ChatExport.fileName(heading.isEmpty ? 'Chat' : heading);
+      final f = File(await DocMaker.uniquePath(dir.path, base, 'md'));
+      await f.writeAsString(md);
+      return 'FILE_SAVED ${f.path}\nA Markdown transcript with ${msgs.length} messages. Show it with a ```file card. Do not print the path in text.';
+    } catch (e) {
+      return 'Error: could not save the transcript: $e';
+    }
   }
 }

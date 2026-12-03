@@ -8,6 +8,7 @@ import 'code_tools.dart';
 import 'health_tools.dart';
 import 'browser_agent.dart';
 import 'browser_jobs.dart';
+import 'chat_export.dart';
 import 'connector_tools.dart';
 import 'doc_maker.dart';
 import 'doc_tools.dart';
@@ -65,6 +66,7 @@ class BotPowers {
     if (AgentTools.fileNames.contains(name) ||
         const {'generate_image', 'generate_video', 'make_image', 'make_video', 'media_generate'}.contains(name) ||
         DocMaker.names.contains(name) ||
+        ChatExport.names.contains(name) ||
         DocTools.names.contains(name) ||
         AiModels.names.contains(name) ||
         MediaCoder.names.contains(name)) {

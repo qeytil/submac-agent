@@ -36,6 +36,8 @@ extension AppStateToolCatalog on AppState {
             if ((d['function'] as Map)['name'] != 'app_settings') d,
           ...AgentTools.definitions,
           ...PhoneTools.definitions,
+          // A transcript of this chat the user can keep or share (owner 2026-12-03).
+          ...ChatExport.definitions,
           WhatsAppTools.definition,
           ...DocTools.definitions,
           ...DocMaker.definitions,
