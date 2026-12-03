@@ -55,10 +55,11 @@ void main() {
     });
 
     test('the APK build refuses an icon set without the themed layer or the launch mark', () {
-      final y = File('.github/workflows/apk.yml').readAsStringSync();
-      expect(y, contains('dart run flutter_launcher_icons'));
-      expect(y, contains('ic_launcher_monochrome'));
-      expect(y, contains('ic_launcher_foreground'));
+      // The icon generation and its guards moved into tools/build_apk.sh (the workflow is a thin wrapper).
+      final s = File('tools/build_apk.sh').readAsStringSync();
+      expect(s, contains('dart run flutter_launcher_icons'));
+      expect(s, contains('ic_launcher_monochrome'));
+      expect(s, contains('ic_launcher_foreground'));
     });
 
     test('in-app marks parse as vectors', () async {
