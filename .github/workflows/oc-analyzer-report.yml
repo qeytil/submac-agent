@@ -58,7 +58,7 @@ jobs:
             echo
             echo '### flutter test failures'
             echo '```'
-            grep -F "[E]" test.txt | head -30
+            grep -E "❌|\\[E\\]" test.txt | head -30
             echo '--- summary ---'
             grep -E "tests passed|Some tests failed" test.txt | tail -3
             echo '```'
