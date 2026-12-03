@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -55,5 +55,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test -f /tmp/browser_eval.json || exit 0
-          gh release view browser-eval >/dev/null 2>&1 || gh release create browser-eval --title "browser_eval results" --notes "Latest browser_eval run on main." --prerelease
+          gh release view browser-eval >/dev/null 2>&1 || gh release create browser-eval --title "browser_eval results" --notes "Latest browser_eval run on main." --prebase
           gh release upload browser-eval /tmp/browser_eval.json /tmp/browser_eval.md --clobber
