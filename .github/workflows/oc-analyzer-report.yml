@@ -56,9 +56,11 @@ jobs:
             grep -E "^\s*(error|warning)" analyze.txt | head -40
             echo '```'
             echo
-            echo '### flutter test (tail)'
+            echo '### flutter test failures'
             echo '```'
-            tail -100 test.txt
+            grep -F "[E]" test.txt | head -30
+            echo '--- summary ---'
+            grep -E "tests passed|Some tests failed" test.txt | tail -3
             echo '```'
           } > "$BODY"
           gh issue comment 44 --body-file "$BODY"
