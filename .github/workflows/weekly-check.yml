@@ -1,0 +1,74 @@
+name: Weekly check (main)
+
+# A watchdog, not a gate: dependencies, runners and the Flutter toolchain drift even when nobody
+# pushes to main. Every Monday this runs the same analyze + tests as Check; when it fails it opens
+# (or comments on) one issue, so rot becomes visible instead of building up quietly.
+
+on:
+  schedule:
+    - cron: '23 3 * * 1' # Mondays 03:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: weekly-check
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+
+      # android/ and ios/ are gitignored; the tracked native code lives in android_native/ and is
+      # stamped in by tools/patch_android.py (same as Check).
+      - name: Generate platform folders
+        run: |
+          flutter create --org com.telesia --project-name agent --platforms android,ios .
+          rm -f test/widget_test.dart
+
+      - run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Tests
+        run: flutter test
+
+  report:
+    needs: check
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Open or refresh the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="Weekly check failed on main"
+          BODY="The weekly analyze + tests run on main failed at $(date -u '+%Y-%m-%d %H:%M UTC').
+
+          Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          Next step: fix the findings (usually `flutter analyze` errors or a broken test) and close this issue."
+          existing=$(gh issue list --state open --search "Weekly check failed in:title" --json number --jq '.[0].number' 2>/dev/null || true)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi
