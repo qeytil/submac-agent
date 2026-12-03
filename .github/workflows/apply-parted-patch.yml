@@ -10,14 +10,15 @@ on:
     inputs:
       part_dir:
         description: 'The folder with the .b64 parts, e.g. tools/patch/s1'
-        required: true
+        required: false
+        default: tools/patch/s1
         type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: apply-parted-patch-${{ inputs.partDir }}
+  group: apply-parted-patch-${{ inputs.part_dir || 'tools/patch/s1' }}
   cancel-in-progress: true
 
 jobs:
@@ -30,8 +31,8 @@ jobs:
       - name: Join the parts and decode the patch
         run: |
           set -e
-          test -d "${{ inputs.partDir }}" || { echo "::error::no part dir"; exit 1; }
-          cat "${{ inputs.partDir }}"/*.b64 | tr -d '[:space:]' | base64 -d | gunzip > patch.diff
+          test -d "${{ inputs.part_dir || 'tools/patch/s1' }}" || { echo "::error::no part dir"; exit 1; }
+          cat "${{ inputs.part_dir || 'tools/patch/s1' }}"/*.b64 | tr -d '[:space:]' | base64 -d | gunzip > patch.diff
           wc -c patch.diff
 
       - name: What the patch touches
@@ -72,11 +73,11 @@ jobs:
 
       - name: Commit and push
         run: |
-          rm -rf "${{ inputs.partDir }}"
+          rm -rf "${{ inputs.part_dir || 'tools/patch/s1' }}"
           git config user.name "Telesia (self-dev)"
           git config user.email "qeytilhassanahmed@gmail.com"
           git add -A
-          git commit -m "self-dev patch from ${{ inputs.partDir }}: green main, export_chat, notification center, CI housekeeping"
+          git commit -m "self-dev patch from ${{ inputs.part_dir || 'tools/patch/s1' }}: green main, export_chat, notification center, CI housekeeping"
           git push origin HEAD:main
           echo "### Pushed" >> "$GITHUB_STEP_SUMMARY"
           git log -1 --format='%H %s'
