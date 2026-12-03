@@ -16,13 +16,13 @@ extension AppStateNotifications on AppState {
   /// The notification center's gate: the sender switched off -> nothing at all; quiet hours -> held in the
   /// recent list only; otherwise recorded and posted. Urgent notes (needs your OK, "[needs you]", a missed call)
   /// always come through.
-  Future<bool> _noteAllowed(NotifFrom from, {required bool urgent, required String title, required String body, required String payload}) async {
+  bool _noteAllowed(NotifFrom from, {required bool urgent, required String title, required String body, required String payload}) {
     final d = NotifCenter.I.decide(from, urgent: urgent);
     if (d == NotifDecision.off) return false;
-    await NotifCenter.I.record(from: from, title: title, body: body, payload: payload, muted: d == NotifDecision.quiet);
+    // Fire-and-forget: the history write must not delay the notification itself.
+    unawaited(NotifCenter.I.record(from: from, title: title, body: body, payload: payload, muted: d == NotifDecision.quiet));
     return d == NotifDecision.show;
   }
-
   /// A bot's message: its name, its face, a 1-3 line summary of [text] and an inline Reply into its private chat.
   /// [summarize] false: [text] is already one plain line (a missed call, a pause note).
   Future<void> _notifyBot(Bot b, String text, {bool reply = true, bool summarize = true, int? id, bool high = false}) async {
@@ -31,7 +31,7 @@ extension AppStateNotifications on AppState {
     final face = NotifFace.ofBot(b.id, b.name, b.look);
     final title = NotifText.title(NotifFrom.bot, bot: b.name);
     final payload = b.convId.isEmpty ? 'botchat/${b.id}' : 'conv/${b.convId}';
-    if (!await _noteAllowed(NotifFrom.bot, urgent: high, title: title, body: body, payload: payload)) return;
+    if (!_noteAllowed(NotifFrom.bot, urgent: high, title: title, body: body, payload: payload)) return;
     await SystemBridge.I.notifyFrom(
         id: id ?? botNoteId(b),
         channel: NotifChannels.bots,
@@ -51,7 +51,7 @@ extension AppStateNotifications on AppState {
     if (body.isEmpty) return;
     const title = 'Telesia';
     final payload = 'conv/$convId';
-    if (!await _noteAllowed(NotifFrom.agent, urgent: false, title: title, body: body, payload: payload)) return;
+    if (!_noteAllowed(NotifFrom.agent, urgent: false, title: title, body: body, payload: payload)) return;
     await SystemBridge.I.notifyFrom(
         id: agentNoteId(convId),
         channel: NotifChannels.agent,
@@ -73,7 +73,7 @@ extension AppStateNotifications on AppState {
     final face = NotifFace.ofBot(b.id, b.name, b.look);
     final team = NotifText.title(NotifFrom.team, team: o.name);
     final payload = 'office/${o.id}';
-    if (!await _noteAllowed(NotifFrom.team, urgent: needs, title: team, body: '${b.name}: $body', payload: payload)) return;
+    if (!_noteAllowed(NotifFrom.team, urgent: needs, title: team, body: '${b.name}: $body', payload: payload)) return;
     await SystemBridge.I.notifyTeam(
         id: teamNoteId(o),
         teamId: o.id,

@@ -573,7 +573,7 @@ class _NotificationsPage extends StatelessWidget {
                     onTap: n.payload.isEmpty ? null : () => SystemBridge.I.onNotificationTap?.call(n.payload),
                   ),
                 ListTile(
-                  title: Text(tr('Clear the list'), style: TextStyle(color: p.accent)),
+                  title: Text(tr('Clear the list'), style: TextStyle(color: p.muted)),
                   onTap: () => c.clearHistory(),
                 ),
               ], title: 'Recent'),

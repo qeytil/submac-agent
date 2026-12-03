@@ -8,14 +8,23 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   group('New Telesia logo', () {
     test('launcher icon sources exist at full size', () {
-      for (final f in ['assets/icon.png', 'assets/icon_ios.png', 'assets/icon_fg.png', 'assets/icon_bg.png', 'assets/icon_mono.png']) {
+      // Sizes as the launcher consumes them: 1024 app icons, 108dp adaptive layers at 10x (1080),
+      // and the monochrome layer at 4x (432). Keep in step with tools that regenerate them.
+      const want = <String, int>{
+        'assets/icon.png': 1024,
+        'assets/icon_ios.png': 1024,
+        'assets/icon_fg.png': 1080,
+        'assets/icon_bg.png': 1080,
+        'assets/icon_mono.png': 432,
+      };
+      for (final e in want.entries) {
+        final f = e.key;
         final file = File(f);
         expect(file.existsSync(), isTrue, reason: f);
         final b = file.readAsBytesSync();
-        // PNG IHDR: width and height at bytes 16..23
         final w = (b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19];
         final h = (b[20] << 24) | (b[21] << 16) | (b[22] << 8) | b[23];
-        expect([w, h], [1024, 1024], reason: f);
+        expect([w, h], [e.value, e.value], reason: f);
       }
     });
 
