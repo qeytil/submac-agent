@@ -40,6 +40,7 @@ import 'media_models_screen.dart';
 import 'models_screen.dart';
 import 'opencode_lab_screen.dart';
 import 'system_screens.dart';
+import 'home_screen.dart' show TodayUsage;
 import '../ui/tokens.dart';
 
 /// Settings (PLAN.md 3.2): the top level is a short list of sections and nothing else.
@@ -710,6 +711,8 @@ class _EnginePageState extends State<_EnginePage> {
     final n = NotifCenter.normTime(s);
     return n ?? s;
   }
+
+  static String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
   static String _when(DateTime at, {required DateTime now}) {
     final d = now.difference(at);
