@@ -1,9 +1,9 @@
 class AppConfig {
   static const appName = 'Telesia';
   /// Shown in Settings; keep in step with pubspec.yaml (test/version_sync_test.dart guards this).
-  static const version = '1.13.142';
+  static const version = '1.13.154';
   static const supportEmail = 'contact@telesia.site';
-  static const privacyUrl = 'https://telesia.site/telesiaagent/privacypolicy';
+  static const privacyUrl = 'https://telesia.site/telesiagent/privacypolicy';
   static const termsUrl = 'https://telesia.site/telesiaagent/termsofuse';
   /// Region the cloud proxy (edge functions) runs in, sent as `x-region` on every call. Pinned to the database's
   /// region (Frankfurt): unpinned, Supabase runs the function near the caller and every database check crosses
