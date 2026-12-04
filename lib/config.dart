@@ -5,11 +5,16 @@ class AppConfig {
   static const supportEmail = 'contact@telesia.site';
   static const privacyUrl = 'https://telesia.site/telesiagent/privacypolicy';
   static const termsUrl = 'https://telesia.site/telesiaagent/termsofuse';
-  /// Region the cloud proxy (edge functions) runs in, sent as `x-region` on every call. Pinned to the database's
-  /// region (Frankfurt): unpinned, Supabase runs the function near the caller and every database check crosses
-  /// the world (measured ~1.3 s of setup before the model vs ~0.3 s pinned).
-  static const edgeRegion = 'eu-central-1';
-  static const supabaseUrl = 'https://moeemacbvsueekuvfjbo.supabase.co';
-  // Public anon key (safe to ship; access is protected by Row Level Security).
-  static const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1vZWVtYWNidnN1ZWVrdXZmamJvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MDYxMDAsImV4cCI6MjEwNzQ4MjEwMH0.efFTgN4H5E1MRzyuf3g4cXiXAns3YnQVudfL_x3kT4s';
+
+  /// Telesia Cloud is optional. An open-source build leaves these empty and runs fully on the phone with the
+  /// user's own model keys (Settings > Models); nothing here costs the maintainer anything.
+  /// Builders who run their own Supabase can pass them in:
+  ///   flutter build apk --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...
+  static const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+  static const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+  static const edgeRegion = String.fromEnvironment('SUPABASE_REGION', defaultValue: 'eu-central-1');
+
+  /// True only when this build has its own backend. Without it the app is anonymous and local: no account, no
+  /// database, no hosted pages — the user opens it and configures their own models.
+  static const bool hasBackend = supabaseUrl != '' && supabaseAnonKey != '';
 }

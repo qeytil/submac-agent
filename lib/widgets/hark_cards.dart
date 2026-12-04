@@ -9,7 +9,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
 import '../screens/preview_screen.dart';
-import '../screens/site_screens.dart' show showPublishSheet;
 import '../services/media_store.dart';
 import '../services/tools.dart';
 import '../theme.dart';
@@ -396,10 +395,9 @@ class _PageCardState extends State<PageCard> {
   String? _headKey;
   String _head = '';
 
-  /// Hold: Publish and Share (the file, or the live link once published, from the preview).
+  /// Hold: Open and Share (the file, from the preview).
   void _more(BuildContext context, String path) => showMessageActions(context, actions: [
         MessageAction('Open page', 'expand', () => openPreview(context, path)),
-        MessageAction('Publish', 'send', () => showPublishSheet(context, path)),
         MessageAction('Share', 'share', () => SharePlus.instance.share(ShareParams(files: [XFile(path)]))),
       ]);
 

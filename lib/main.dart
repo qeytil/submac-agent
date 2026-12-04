@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'screens/bots_screen.dart';
 import 'app_state.dart';
 import 'services/byok.dart';
+import 'services/live_keys.dart';
 import 'services/media_providers.dart';
 import 'services/notif_center.dart';
 import 'services/forged_tools.dart';
@@ -27,7 +28,6 @@ import 'services/rewards.dart';
 import 'services/push.dart';
 import 'services/updater.dart';
 import 'config.dart';
-import 'screens/auth_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/intro_screen.dart';
 import 'screens/live_screen.dart';
@@ -61,7 +61,22 @@ Future<void> main() async {
   };
   ErrorWidget.builder = (d) => const SizedBox.shrink();
   try {
-    await Supabase.initialize(url: AppConfig.supabaseUrl, publishableKey: AppConfig.supabaseAnonKey);
+    // The backend is optional (an open-source build has none). A harmless local address keeps the SDK initialised so
+    // nothing else has to special-case it; with no backend configured nothing is ever sent anywhere.
+    await Supabase.initialize(
+      url: AppConfig.hasBackend ? AppConfig.supabaseUrl : 'http://127.0.0.1:1',
+      publishableKey: AppConfig.hasBackend ? AppConfig.supabaseAnonKey : 'public-anon-key',
+    );
+    // Anonymous sign-in: the user just opens the app. It gives the maintainer an install count, never an identity,
+    // and the app carries on locally if it fails (offline, or anonymous sign-in switched off on the backend).
+    if (AppConfig.hasBackend) {
+      try {
+        final auth = Supabase.instance.client.auth;
+        if (auth.currentSession == null) await auth.signInAnonymously();
+      } catch (e) {
+        debugPrint('anonymous sign-in failed: $e');
+      }
+    }
   } catch (e) {
     debugPrint('Supabase init failed: $e');
   }
@@ -73,6 +88,9 @@ Future<void> main() async {
   // The user's own AI providers and model choice (BYOK, owner 2026-11-03): read once from encrypted storage, so the
   // first turn already runs on the chosen model.
   await ByokStore.I.load();
+  // The user's own Gemini key for Live voice (Settings > Voice): read early so the settings row and the call
+  // screen already know whether calls run on their key (no cloud pass).
+  await LiveKeys.load();
   // The user's media providers (pictures, video, speech, sound; owner 2026-11-04): media_generate is offered only when
   // one is set up, so it is read before the first turn too.
   await MediaProviderStore.I.load();
@@ -112,12 +130,14 @@ Future<void> main() async {
     if (ctx != null) ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(SnackBar(content: Text(m)));
   };
   unawaited(Billing.I.init().catchError((_) {}));
-  try {
-    Supabase.instance.client.auth.onAuthStateChange.listen((s) {
-      if (s.event == AuthChangeEvent.signedOut) Billing.I.signedOut();
-      if (s.event == AuthChangeEvent.signedIn) unawaited(Billing.I.recoverPending());
-    }, onError: (_) {});
-  } catch (_) {}
+  if (AppConfig.hasBackend) {
+    try {
+      Supabase.instance.client.auth.onAuthStateChange.listen((s) {
+        if (s.event == AuthChangeEvent.signedOut) Billing.I.signedOut();
+        if (s.event == AuthChangeEvent.signedIn) unawaited(Billing.I.recoverPending());
+      }, onError: (_) {});
+    } catch (_) {}
+  }
   runApp(MultiProvider(
     providers: [
       ChangeNotifierProvider.value(value: state),
@@ -141,11 +161,8 @@ class _AgentAppState extends State<AgentApp> with WidgetsBindingObserver {
   late final bool _showIntro = _firstOpen();
 
   static bool _firstOpen() {
-    var signedIn = false;
-    try {
-      signedIn = Supabase.instance.client.auth.currentSession != null;
-    } catch (_) {}
-    final show = shouldShowIntro(seen: IntroFlag.seen, signedIn: signedIn);
+    // No accounts: the intro plays once per install, then never again.
+    final show = shouldShowIntro(seen: IntroFlag.seen, signedIn: false);
     if (!show && !IntroFlag.seen) unawaited(IntroFlag.markSeen());
     return show;
   }
@@ -242,69 +259,8 @@ class _AgentAppState extends State<AgentApp> with WidgetsBindingObserver {
         final mq = MediaQuery.of(context);
         return MediaQuery(data: mq.copyWith(textScaler: TextScaler.linear(mq.textScaler.scale(1.0) * 1.15)), child: page);
       },
-      home: LaunchGate(showIntro: _showIntro, child: const AuthGate()),
+      home: LaunchGate(showIntro: _showIntro, child: const HomeScreen()),
     ),
-    );
-  }
-}
-
-class AuthGate extends StatefulWidget {
-  const AuthGate({super.key});
-
-  @override
-  State<AuthGate> createState() => _AuthGateState();
-}
-
-class _AuthGateState extends State<AuthGate> {
-  StreamSubscription<AuthState>? _sub;
-
-  @override
-  void initState() {
-    super.initState();
-    // After a reset (the emailed code, or the link in older emails) Telesia asks for the new password.
-    _sub = Supabase.instance.client.auth.onAuthStateChange.listen((s) {
-      final codeReset = s.event == AuthChangeEvent.signedIn && AuthFlow.takePendingReset();
-      if (s.event == AuthChangeEvent.passwordRecovery || codeReset) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          final ctx = appNavKey.currentContext;
-          if (ctx != null) showNewPasswordSheet(ctx);
-        });
-      }
-    }, onError: (_) {});
-  }
-
-  @override
-  void dispose() {
-    _sub?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final auth = Supabase.instance.client.auth;
-    return StreamBuilder<AuthState>(
-      stream: auth.onAuthStateChange,
-      builder: (context, _) {
-        final session = auth.currentSession;
-        final step = gateStep(
-          signedIn: session != null,
-          needsVerify: session != null && AuthRules.needsVerificationFor(session.user),
-          hasConsent: session != null && AuthRules.hasConsentFor(session.user),
-          ticked: ConsentPending.active,
-        );
-        // An account that already carries the agreement never needs the remembered tick.
-        if (step == GateStep.home && ConsentPending.active) unawaited(ConsentPending.clear());
-        final Widget page = switch (step) {
-          GateStep.signIn => const AuthScreen(key: ValueKey('auth')),
-          // An email-and-password account opens only once its email is verified.
-          GateStep.verify => AuthScreen(key: const ValueKey('verify'), verifyEmail: session!.user.email),
-          // Ticked on the sign-in screen: saved on the account right away, out of sight.
-          GateStep.recordConsent => const ConsentRecorder(key: ValueKey('consent-save')),
-          GateStep.confirmConsent => const AuthScreen(key: ValueKey('consent-confirm'), confirmOnly: true),
-          GateStep.home => HomeScreen(key: ValueKey(session!.user.id)),
-        };
-        return GateSwitch(child: page);
-      },
     );
   }
 }

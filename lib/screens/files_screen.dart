@@ -11,7 +11,6 @@ import '../services/tools.dart';
 import '../theme.dart';
 import 'library_screen.dart' show LibraryScreen;
 import 'settings_screen.dart' show TrashScreen;
-import 'site_screens.dart' show SitesScreen;
 import '../widgets/logo.dart';
 import '../widgets/motion.dart';
 import '../widgets/output_cards.dart';
@@ -22,10 +21,10 @@ import '../ui/tokens.dart';
 import '../widgets/surface.dart';
 import '../ui/i18n.dart';
 
-/// The filters Files shows. Library, Sites and Trash live here as filters, not as their own menu items (PLAN.md 3.3).
-enum FilesView { files, made, sites, trash }
+/// The filters Files shows. Library and Trash live here as filters, not as their own menu items (PLAN.md 3.3).
+enum FilesView { files, made, trash }
 
-/// Browse Telesia's own files and (with permission) the phone's storage; filter to what Telesia made, sites, or Trash.
+/// Browse Telesia's own files and (with permission) the phone's storage; filter to what Telesia made, or Trash.
 class FilesScreen extends StatefulWidget {
   final String? start;
   final FilesView view;
@@ -199,7 +198,7 @@ class _FilesScreenState extends State<FilesScreen> {
                       _open(_workspace);
                     },
                   ),
-                  for (final (v, label) in const [(FilesView.made, 'Made by Telesia'), (FilesView.sites, 'Sites'), (FilesView.trash, 'Trash')]) ...[
+                  for (final (v, label) in const [(FilesView.made, 'Made by Telesia'), (FilesView.trash, 'Trash')]) ...[
                     const SizedBox(width: Space.x2),
                     ChoiceChip(
                       label: Text(label),
@@ -238,8 +237,6 @@ class _FilesScreenState extends State<FilesScreen> {
             ),
             if (_view == FilesView.made)
               const Expanded(child: LibraryScreen(embedded: true))
-            else if (_view == FilesView.sites)
-              const Expanded(child: SitesScreen(embedded: true))
             else if (_view == FilesView.trash)
               const Expanded(child: TrashScreen(embedded: true)),
             if (_view == FilesView.files && !_atRoot && _dir != null)

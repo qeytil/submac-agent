@@ -161,28 +161,6 @@ extension AppStateTools on AppState {
   /// Decides, without running anything, what a tool call needs: refused outright (a bot's switched-off power, an app
   /// it was not given, a read-only app), the user's OK first (an [ToolGate.ask] the approval card shows), or nothing.
   Future<ToolGate> toolGate(String name, Map<String, dynamic> args, String? convId) async {
-    // The Investigation section's ability gate (docs/investigation.md §10): in a case's chat, a tool whose ability is
-    // Off is refused outright, and one set to Ask is shown on the approval card first. Unknown tools are never gated.
-    final caseCtx = Cases.I.byConv(convId);
-    if (caseCtx != null) {
-      final ability = _caseAbilityOf(name);
-      if (ability != null) {
-        final level = CaseAbilities.levelOf(caseCtx.abilities, ability);
-        if (level == CaseAbilities.off) {
-          return ToolGate.blocked('Not allowed: "${CaseAbilities.label(ability)}" is off for this case. Do not try another way; '
-              'the user can turn it on under the case\'s Abilities. Say what you would need.');
-        }
-        if (level == CaseAbilities.ask) {
-          final req = ActionRequest(
-            title: 'Allow ${CaseAbilities.label(ability)}?',
-            body: 'This case asks first before the detective uses "${CaseAbilities.label(ability)}".',
-            detail: _toolLabel(name, args),
-            confirmLabel: 'Allow',
-          )..kind = 'ability';
-          return ToolGate(ask: req, kind: 'ability');
-        }
-      }
-    }
     final scoped = Bots.I.byConv(convId);
     if (scoped != null && !BotPowers.allowed(scoped.effectiveOff, name)) {
       if (scoped.sandbox && BotPowers.allowed(scoped.powersOff, name)) {
@@ -253,38 +231,6 @@ extension AppStateTools on AppState {
         refusal: AppState._notApproved(req, 'The user said no to this action. Do not retry it; ask what they would like instead.'));
   }
 
-  /// The investigator ability a tool belongs to, or null when the tool is not gated by abilities (docs §10).
-  String? _caseAbilityOf(String name) {
-    if (name.startsWith('mcp_') ||
-        name == 'apps_run_tool' ||
-        name == 'apps_list_tools' ||
-        ConnectorCatalog.isConnectorTool(name) ||
-        ConnectorTools.names.contains(name) ||
-        SetupTools.names.contains(name)) {
-      return 'social-check';
-    }
-    if (DocMaker.names.contains(name)) return 'report-writing';
-    if (const {'find_place', 'get_weather'}.contains(name)) return 'sensors-location';
-    if (DocTools.names.contains(name) ||
-        MediaCoder.names.contains(name) ||
-        MediaGen.names.contains(name) ||
-        name == 'generate_image' ||
-        name == 'generate_video') {
-      return 'photos-media';
-    }
-    if (WebTools.names.contains(name) || BrowserAgent.names.contains(name) || BrowserJobs.names.contains(name)) return 'web-research';
-    if (const {'read_sms', 'phone_contacts'}.contains(name)) return 'phone-records';
-    if (PhoneTools.names.contains(name) ||
-        SystemTools.names.contains(name) ||
-        WhatsAppTools.names.contains(name) ||
-        LifeTools.names.contains(name)) {
-      return 'phone-powers';
-    }
-    if (const {'read_file', 'write_file', 'append_file', 'edit_file', 'list_files', 'search_files', 'delete_file', 'move_file', 'copy_file', 'make_dir'}.contains(name)) {
-      return 'case-files';
-    }
-    return null;
-  }
 
   /// Shows the approval for [g] where the user can answer it: a bot working in the background asks from a notification;
   /// outside Telesia the floating bubble asks; the browser card asks inline; otherwise the in-app sheet. True = approved.
@@ -472,7 +418,6 @@ extension AppStateTools on AppState {
 
   Future<String> _runToolAfterChecksInner(String name, Map<String, dynamic> args, {String? callId, String? convId}) async {
     if (AppState.liveTaskToolNames.contains(name)) return _liveTaskTool(name, args);
-    if (CaseTools.names.contains(name)) return CaseTools.execute(name, args, convId);
     if (BotAssign.names.contains(name)) return _assignBot(args, convId);
     if (BotAdmin.names.contains(name)) return _manageBots(args, convId);
     if (ModelBridge.names.contains(name)) return ModelBridge.execute(name, args);
@@ -496,7 +441,6 @@ extension AppStateTools on AppState {
     if (name == 'generate_video') return _generateVideo(args, convId);
     if (name == 'ask_user') return _askUserTool(args, convId);
     if (name == OutboundGuard.draftTool) return _emailDraftTool(args, convId);
-    if (name == 'sites') return _sitesTool(args);
     if (name == 'projects') return _projectsTool(args, convId);
     if (name == 'connect_app') return requestConnect('${args['app'] ?? ''}', why: '${args['why'] ?? ''}', convId: convId);
     if (Missions.names.contains(name)) return _missionTool(name, args, convId);
@@ -748,40 +692,6 @@ extension AppStateTools on AppState {
     return 'Error: unknown action $action.';
   }
 
-  Future<String> _sitesTool(Map<String, dynamic> a) async {
-    await Sites.I.init();
-    final action = '${a['action'] ?? 'list'}';
-    if (action == 'list') {
-      if (Sites.I.list.isEmpty) return 'No sites published from Telesia yet.';
-      return [
-        for (final s in Sites.I.list)
-          '- "${s.title}": ${s.statusLine}${s.url.isEmpty ? '' : ' · ${s.url}'}${s.host.isEmpty ? '' : ' (${s.hostName})'}'
-      ].join('\n');
-    }
-    if (action != 'unpublish') return 'Error: action must be list or unpublish.';
-    final s = AppState._siteFor('${a['site'] ?? ''}');
-    if (s == null) {
-      final live = Sites.I.list.where((x) => x.url.isNotEmpty).map((x) => '"${x.title}" (${x.url})').join(', ');
-      return live.isEmpty ? 'No site is online right now.' : 'Which one? Online now: $live. Ask the user, then call again with its title or address.';
-    }
-    if (s.host == SiteHost.vercel) {
-      return '"${s.title}" lives in the user\'s own Vercel account (${s.url}), and the Vercel connection cannot delete projects. '
-          'Tell them in one line: on vercel.com open the project "${s.vercelProject.isEmpty ? s.title : s.vercelProject}", then Settings, then Delete Project. '
-          'Offer to open https://vercel.com/dashboard for them with open_link.';
-    }
-    if (s.isExpired) {
-      await Sites.I.removeFreeLink(s).catchError((_) {});
-      return '"${s.title}" was already offline (its free link had ended).';
-    }
-    try {
-      final url = s.url;
-      await Sites.I.removeFreeLink(s);
-      return '"${s.title}" is offline now. $url no longer opens. It stays saved on the phone: Publish brings it back.';
-    } catch (e) {
-      return 'Error: could not take "${s.title}" offline: ${Calm.short(e)}. Try once more.';
-    }
-  }
-
   /// One way to connect an app from a task: the connect sheet, never a raw link. Returns a line for the model.
   Future<String> requestConnect(String name, {String why = '', String? convId}) async {
     if (name.trim().isEmpty) return 'Error: say which app to connect.';
@@ -954,17 +864,6 @@ extension AppStateTools on AppState {
   }
 
   Future<ActionRequest?> _riskFor(String name, Map<String, dynamic> args) async {
-    if (name == 'sites' && args['action'] == 'unpublish') {
-      final s = AppState._siteFor('${args['site'] ?? ''}');
-      if (s == null || s.host != SiteHost.free || s.isExpired) return null;
-      return ActionRequest(
-        title: 'Take "${s.title}" offline?',
-        body: 'Its link stops working now. The site stays on your phone, so you can publish it again later.',
-        detail: s.url,
-        confirmLabel: 'Take offline',
-        destructive: true,
-      );
-    }
     if (name == 'phone_tap') {
       final about = (args['about'] ?? '').toString().trim();
       final id = (args['id'] is num) ? (args['id'] as num).toInt() : int.tryParse('${args['id']}') ?? -1;

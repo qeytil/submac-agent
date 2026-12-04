@@ -320,6 +320,7 @@ class Cloud {
 
   /// Refreshes today's allowance and what the cloud can do. Cheap; called on open and from Settings.
   static Future<void> refreshStatus({bool force = false}) async {
+    if (!AppConfig.hasBackend) return;
     if (!force && DateTime.now().difference(_lastStatus) < const Duration(seconds: 30)) return;
     _lastStatus = DateTime.now();
     try {

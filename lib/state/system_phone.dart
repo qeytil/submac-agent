@@ -7,16 +7,6 @@ extension AppStateSystem on AppState {
     try {
       await Projects.I.init();
     } catch (_) {}
-    try {
-      await Cases.I.init();
-    } catch (_) {}
-    try {
-      await CaseAbilityDefaults.I.init();
-    } catch (_) {}
-    try {
-      await CaseJobs.I.init();
-      await CaseEngine.init();
-    } catch (_) {}
     notifyWhenDone = local.prefs.getBool('notifyWhenDone') ?? true;
     // Easy mode was removed (plan 5.3): the normal app is the simple one.
     replyLanguage = local.prefs.getString('replyLanguage') ?? 'auto';
@@ -337,12 +327,6 @@ extension AppStateSystem on AppState {
     if (payload.startsWith('botring/')) {
       final b = Bots.I.byId(payload.substring(8));
       if (b != null && _ringing == b.id) incomingCall.value = b;
-      return;
-    }
-    // An Investigation milestone opens the case room (docs/investigation.md §20).
-    if (payload.startsWith('case/')) {
-      openRequest.value = null;
-      openRequest.value = payload;
       return;
     }
     if (payload.startsWith('office/') || payload == 'approvals' || payload == 'inbox' || payload.startsWith('inbox/')) {

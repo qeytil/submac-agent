@@ -7,7 +7,6 @@ import 'package:share_plus/share_plus.dart';
 
 import '../models.dart';
 import '../screens/preview_screen.dart';
-import '../screens/site_screens.dart' show showPublishSheet;
 import '../theme.dart';
 import '../ui/tokens.dart';
 import 'chat/message_actions.dart';
@@ -311,7 +310,6 @@ class _PageBuildCardState extends State<PageBuildCard> {
 
   void _more(BuildContext context, String path) => showMessageActions(context, actions: [
         MessageAction('Open page', 'expand', () => (widget.onOpen ?? _openDefault)(context, path)),
-        MessageAction('Publish', 'send', () => showPublishSheet(context, path)),
         MessageAction('Share', 'share', () => SharePlus.instance.share(ShareParams(files: [XFile(path)]))),
       ]);
 

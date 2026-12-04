@@ -37,7 +37,6 @@ import 'package:agent/agent/core.dart' show Turn;
 import 'package:agent/app_state.dart';
 import 'package:agent/main.dart' as app;
 import 'package:agent/models.dart';
-import 'package:agent/screens/auth_screen.dart';
 import 'package:agent/screens/bot_activity_screen.dart';
 import 'package:agent/screens/bots_workspace.dart';
 import 'package:agent/screens/offices_screen.dart';
@@ -729,12 +728,7 @@ void main() {
           await wait(1000);
         }
         if (find.text('Agree and continue').evaluate().isNotEmpty) {
-          log('QAWARN consent gate still up after the UI tick; saving consent directly');
-          try {
-            await Supabase.instance.client.auth.updateUser(UserAttributes(data: AuthRules.consentData()));
-          } catch (e) {
-            log('QAERR: consent save: $e');
-          }
+          log('QAWARN: legacy consent gate still up (no longer expected in this build)');
           await wait(8000);
         }
         log('QA: consent ticked in the UI, gate gone = ${find.text('Agree and continue').evaluate().isEmpty}');

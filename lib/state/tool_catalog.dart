@@ -13,7 +13,6 @@ extension AppStateToolCatalog on AppState {
         ...BizTools.definitions,
         ...HealthTools.definitions,
         ...CodeTools.definitions,
-        ...CaseTools.definitions,
         ...BotAssign.definitions,
         ...BotAdmin.definitions,
         ...ModelBridge.definitions,
@@ -50,7 +49,6 @@ extension AppStateToolCatalog on AppState {
           ...SetupTools.definitions,
           AppState.askUserTool,
           AppState.connectAppTool,
-          AppState.sitesTool,
           AppState.projectsTool,
           ..._mcpToolDefs(),
           // generate_image runs on the server's picture model, or on the user's own image provider when it has none.

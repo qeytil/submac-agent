@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -13,11 +12,9 @@ import '../services/device_access.dart';
 import '../services/notif_text.dart';
 import '../services/oc_engine.dart';
 import '../services/system_bridge.dart';
+import '../services/live_keys.dart';
 import '../services/full_access.dart';
 import '../services/notif_center.dart';
-import '../services/notif_text.dart';
-import '../services/rewards.dart';
-import '../services/system_bridge.dart';
 import '../services/tools.dart';
 import '../services/wake_word.dart';
 import '../widgets/logo.dart';
@@ -29,18 +26,15 @@ import '../ui/feedback_words.dart';
 import 'files_screen.dart' show FilesScreen, FilesView;
 import '../widgets/sidebar.dart';
 import '../widgets/update_window.dart';
-import 'billing/billing_widgets.dart';
-import 'case_settings_screen.dart';
 import 'connectors_screen.dart';
 import 'feedback_screen.dart';
-import 'inbox_screen.dart' show enterInviteCode;
 import 'logins_screen.dart';
 import 'memory_screen.dart';
 import 'media_models_screen.dart';
 import 'models_screen.dart';
 import 'opencode_lab_screen.dart';
+import 'live_key_screen.dart';
 import 'system_screens.dart';
-import 'home_screen.dart' show TodayUsage;
 import '../ui/tokens.dart';
 
 /// Settings (PLAN.md 3.2): the top level is a short list of sections and nothing else.
@@ -82,7 +76,6 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
         padding: const EdgeInsets.only(top: Space.x1, bottom: Space.x6),
         children: [
           _Group([
-            row('Account', const _AccountPage()),
             // Bring your own key (owner 2026-11-03): Telesia or the user's own providers.
             row('Models', const ModelsScreen()),
             // The user's own media providers (owner 2026-11-04): pictures, video, speech, music.
@@ -92,7 +85,6 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
           ]),
           _Group([
             row('Phone access', const _PhonePage()),
-            row('Investigation', const CaseSettingsScreen()),
             row('Privacy', const _PrivacyPage()),
             row('Notifications', const _NotificationsPage()),
           ]),
@@ -179,130 +171,6 @@ class _NavRow extends StatelessWidget {
       );
 }
 
-// ------------------------------------------------------------------ Account
-
-class _AccountPage extends StatelessWidget {
-  const _AccountPage();
-
-  Future<void> _invite(BuildContext context) async {
-    final link = await Rewards.I.inviteLink();
-    final code = Rewards.I.myCode;
-    if (!context.mounted) return;
-    if (link == null || code == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You need the internet for this.')));
-      return;
-    }
-    await SharePlus.instance.share(ShareParams(text: Rewards.inviteText(link, code), subject: 'Join me on Telesia'));
-  }
-
-  Future<void> _deleteAccount(BuildContext context, AppState state) async {
-    final p = Palette.of(context);
-    final typed = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => StatefulBuilder(
-        builder: (d, setD) => AlertDialog(
-          title: const Text('Delete your account?'),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Your account, chats, memory, bots and backups are deleted for good.'),
-            const SizedBox(height: Space.x3),
-            const Text('Type DELETE to confirm.'),
-            const SizedBox(height: Space.x2),
-            TextField(controller: typed, autofocus: true, onChanged: (_) => setD(() {}), textCapitalization: TextCapitalization.characters),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr('Cancel'))),
-            TextButton(
-              onPressed: typed.text.trim().toUpperCase() == 'DELETE' ? () => Navigator.pop(d, true) : null,
-              child: Text('Delete forever', style: TextStyle(color: typed.text.trim().toUpperCase() == 'DELETE' ? p.accent : p.muted)),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (ok != true || !context.mounted) return;
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const AlertDialog(content: Row(children: [
-        SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-        SizedBox(width: Space.x4),
-        Expanded(child: Text('Deleting…')),
-      ])),
-    );
-    final err = await state.deleteAccount();
-    if (!context.mounted) return;
-    Navigator.of(context).pop();
-    if (err != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
-      return;
-    }
-    Navigator.popUntil(context, (r) => r.isFirst);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final state = _watchSettings(context);
-    final p = Palette.of(context);
-    final email = state.repo.email ?? '';
-    return _Page('Account', [
-      _Group([
-        ListTile(
-          leading: CircleAvatar(
-            radius: 18,
-            backgroundColor: p.bubble,
-            child: Text(email.isEmpty ? '?' : email[0].toUpperCase(), style: TextStyle(color: p.text, fontWeight: FontWeight.w600)),
-          ),
-          title: Text(email.isEmpty ? 'Signed in' : email, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: const Text('Backed up'),
-        ),
-      ]),
-      _Group(title: 'Theme', [
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(Space.x3, Space.x3, Space.x3, Space.x3),
-          child: Wrap(spacing: Space.x2, children: [
-            for (final m in const [(ThemeMode.system, 'Auto'), (ThemeMode.light, 'Light'), (ThemeMode.dark, 'Dark')])
-              ChoiceChip(label: Text(tr(m.$2)), selected: state.themeMode == m.$1, onSelected: (_) => state.setThemeMode(m.$1)),
-          ]),
-        ),
-      ]),
-      _Group([
-        ListTile(title: Text(tr('Invite friends')), onTap: () => _invite(context)),
-        ListTile(title: const Text("Enter a friend's code"), onTap: () => enterInviteCode(context)),
-      ]),
-      _Group([
-        ListTile(
-          title: Text(tr('Sign out')),
-          onTap: () async {
-            if (!await _confirm(context, 'Sign out?', 'Your chats come back when you sign in again.', 'Sign out')) return;
-            if (!context.mounted) return;
-            Navigator.popUntil(context, (r) => r.isFirst);
-            await state.signOut();
-          },
-        ),
-        ListTile(
-          title: Text('Delete account', style: TextStyle(color: p.accent)),
-          onTap: () => _deleteAccount(context, state),
-        ),
-      ]),
-    ]);
-  }
-}
-
-// ------------------------------------------------------------------ Plan & usage
-
-/// Placeholder home for Dev 2's Plan & usage screen (PLAN.md 2.4): today's usage, and the billing entry while
-/// billing is on. Dev 2 replaces the body.
-// ignore: unused_element
-class _PlanPage extends StatelessWidget {
-  const _PlanPage();
-
-  @override
-  Widget build(BuildContext context) => const _Page('Plan & usage', [
-        _Group([TodayUsage()]),
-        BillingSettingsEntry(),
-      ]);
-}
 
 // ------------------------------------------------------------------ Language
 
@@ -415,6 +283,19 @@ class _VoicePage extends StatelessWidget {
           subtitle: Text(state.liveAvailable ? state.liveVoice : tr('Not available right now')),
           enabled: state.liveAvailable,
           onTap: () => _pickVoice(context, state),
+        ),
+      ]),
+      _Group([
+        ListenableBuilder(
+          listenable: LiveKeys.hasKey,
+          builder: (context, _) => ListTile(
+            title: const Text('Live voice API key'),
+            subtitle: Text(LiveKeys.hasKey.value
+                ? 'Using your own Gemini key (no cloud pass, no daily minutes)'
+                : 'Add your own Google AI (Gemini) key for voice calls'),
+            trailing: Icon(Icons.chevron_right_rounded, color: Palette.of(context).muted),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LiveKeyScreen())),
+          ),
         ),
       ]),
       _Group([

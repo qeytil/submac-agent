@@ -21,11 +21,8 @@ import 'sub_icon.dart';
 import 'bot_list.dart';
 import '../services/bots.dart';
 import '../services/offices.dart';
-import '../services/cases.dart';
 import '../services/inbox.dart';
 import '../screens/inbox_screen.dart';
-import '../screens/caseboard_screen.dart';
-import '../screens/case_screen.dart';
 import 'chat/entrance.dart';
 import '../services/reply_text.dart' show cleanGlyphs;
 
@@ -120,7 +117,6 @@ class _SidebarState extends State<Sidebar> {
         s.repo.email,
         s.botConvIds.length,
         s.caseConvIds.length,
-        Cases.I.list.length,
         for (final c in s.conversations) Object.hash(c.id, c.title, c.pinned, c.archived, c.packedAway, c.updatedAt),
       ]);
 
@@ -183,13 +179,6 @@ class _SidebarState extends State<Sidebar> {
                 },
               ),
             _NavTile(
-              title: 'Investigation',
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const CaseboardScreen()));
-              },
-            ),
-            _NavTile(
               title: 'Apps',
               onTap: () {
                 Navigator.pop(context);
@@ -234,19 +223,6 @@ class _SidebarState extends State<Sidebar> {
                               selectedConv: state.currentId,
                               onOpen: () => Navigator.pop(context),
                             ),
-                          ),
-                          AnimatedBuilder(
-                            animation: Cases.I,
-                            builder: (context, _) => q.isNotEmpty || Cases.I.list.isEmpty
-                                ? const SizedBox.shrink()
-                                : DrawerSection(
-                                    id: 'drawer-cases',
-                                    title: 'Cases',
-                                    count: Cases.I.openCount,
-                                    children: [
-                                      for (final c in Cases.I.list.take(8)) _CaseTile(item: c, selected: state.currentId == c.convId),
-                                    ],
-                                  ),
                           ),
                           if (q.isEmpty) ...[
                             Padding(
@@ -370,36 +346,6 @@ class _ProjectTile extends StatelessWidget {
   }
 }
 
-class _CaseTile extends StatelessWidget {
-  final Case item;
-  final bool selected;
-  const _CaseTile({required this.item, required this.selected});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    return Material(
-      color: selected ? p.bubble : Colors.transparent,
-      borderRadius: Radii.fieldAll,
-      child: InkWell(
-        borderRadius: Radii.fieldAll,
-        onTap: () {
-          Navigator.pop(context);
-          Navigator.push(context, MaterialPageRoute(builder: (_) => CaseScreen(caseId: item.id)));
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.bodyStyle.copyWith(color: p.text)),
-            const SizedBox(height: 2),
-            Text('${item.numberLabel} · ${item.statusWord}',
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.captionStyle.copyWith(color: p.muted)),
-          ]),
-        ),
-      ),
-    );
-  }
-}
 
 class _NavTile extends StatelessWidget {
   final String title;

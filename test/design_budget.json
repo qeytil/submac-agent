@@ -1,20 +1,12 @@
 {
   "_note": "Ceiling, not a target. Lower counts as literals are replaced with AppText / Radii / Palette. Never raise.",
   "brandSerif": {
-    "lib/screens/auth_screen.dart": {
-      "26": 1,
-      "38": 1,
-      "52": 1
-    },
     "lib/screens/bot_job_screen.dart": {
       "24": 1,
       "30": 1
     },
     "lib/screens/bot_store_screen.dart": {
       "28": 1
-    },
-    "lib/screens/case_screen.dart": {
-      "26": 1
     },
     "lib/screens/connectors_screen.dart": {
       "24": 1,
@@ -52,10 +44,6 @@
     },
     "lib/screens/settings_screen.dart": {
       "28": 2
-    },
-    "lib/screens/site_screens.dart": {
-      "24": 2,
-      "26": 3
     },
     "lib/screens/skill_library_screen.dart": {
       "24": 1
@@ -207,10 +195,6 @@
       "6": 1,
       "8": 1
     },
-    "lib/screens/site_screens.dart": {
-      "10": 1,
-      "14": 1
-    },
     "lib/screens/skills_screen.dart": {
       "18": 1
     },
@@ -300,9 +284,6 @@
   },
   "version": 1,
   "accent": {
-    "lib/screens/auth_screen.dart": {
-      ".accent": 5
-    },
     "lib/screens/billing/billing_widgets.dart": {
       ".accent": 2
     },
@@ -381,9 +362,6 @@
       "letterSpacing:": 1
     },
     "lib/widgets/output_cards.dart": {
-      "letterSpacing:": 1
-    },
-    "lib/screens/auth_screen.dart": {
       "letterSpacing:": 1
     },
     "lib/widgets/update_window.dart": {

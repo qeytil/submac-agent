@@ -15,10 +15,8 @@ import '../app_state.dart';
 import '../services/browser_agent.dart';
 import '../services/browser_jobs.dart';
 import '../services/bots.dart';
-import '../services/cases.dart';
 import '../services/byok.dart';
 import 'browser_card.dart';
-import 'case_pills.dart';
 import '../models.dart';
 import '../screens/live_screen.dart';
 import '../services/attach_limits.dart';
@@ -668,11 +666,6 @@ class _ComposerState extends State<Composer> {
                       const ModelPill(),
                       const ThinkingPill(),
                       const PermissionPill(),
-                      // In a case's chat: how we work this case and what the detective may use (§8).
-                      if (Cases.I.byConv(state.currentId) != null) ...[
-                        const ModePill(),
-                        const AbilitiesPill(),
-                      ],
                     ]),
                   ),
                 ),

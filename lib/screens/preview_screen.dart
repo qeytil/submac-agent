@@ -17,7 +17,6 @@ import '../widgets/media_lightbox.dart';
 import '../services/media_store.dart';
 import '../widgets/logo.dart';
 import '../widgets/markdown_view.dart';
-import 'site_screens.dart' show SitePreviewScreen;
 import '../ui/tokens.dart';
 import '../ui/i18n.dart';
 
@@ -57,9 +56,7 @@ Future<void> openPreview(BuildContext context, String path) async {
   await Navigator.push(
     context,
     MaterialPageRoute(
-        builder: (_) => (e == 'html' || e == 'htm') && local != null
-            ? SitePreviewScreen(path: local.path)
-            : FilePreviewScreen(path: local?.path ?? path)),
+        builder: (_) => FilePreviewScreen(path: local?.path ?? path)),
   );
 }
 

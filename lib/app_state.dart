@@ -103,13 +103,6 @@ import 'services/telegram_bridge.dart';
 import 'services/doc_maker.dart';
 import 'services/life_tools.dart';
 import 'services/offices.dart';
-import 'services/cases.dart';
-import 'services/case_abilities.dart';
-import 'services/case_ability_defaults.dart';
-import 'services/case_notify.dart';
-import 'services/case_engine.dart';
-import 'services/case_jobs.dart';
-import 'services/case_tools.dart';
 import 'services/digital_human/bot_minds.dart';
 import 'services/bot_assign.dart';
 import 'services/bot_admin.dart';
@@ -129,7 +122,6 @@ import 'services/send_gate.dart';
 import 'services/session_rules.dart';
 import 'services/stream_policy.dart';
 import 'services/search_budget.dart';
-import 'services/sites.dart';
 import 'services/tool_scope.dart';
 import 'services/constraints.dart';
 import 'services/house_rules.dart';
@@ -144,7 +136,6 @@ import 'services/thinking_level.dart';
 part 'state/agent_runner.dart';
 part 'state/agent_stream.dart';
 part 'state/bots_controller.dart';
-part 'state/cases_controller.dart';
 part 'state/missions_controller.dart';
 part 'state/chat_controller.dart';
 part 'state/connectors.dart';
@@ -586,6 +577,10 @@ class AppState extends ChangeNotifier {
   String? _browserConv;
   List<String> savedLoginSites = [];
 
+  /// Chats that belonged to the old Investigation cases. The section is gone, so this is always empty; it stays
+  /// so the chat list code keeps one simple filter for older saved state.
+  Set<String> get caseConvIds => const <String>{};
+
   /// Things a running task needs from the user (a login, a code, a choice).
   /// Shown as a calm card above the composer; the task waits, the chat stays free.
   final List<UserAsk> asks = [];
@@ -694,25 +689,6 @@ class AppState extends ChangeNotifier {
     },
   };
 
-  /// The user's published sites: list them, or take one offline when they ask.
-  static final Map<String, dynamic> sitesTool = {
-    'type': 'function',
-    'function': {
-      'name': 'sites',
-      'description': 'The websites the user published from Telesia. action "list" shows each one (title, where, address, status). '
-          'action "unpublish" takes one offline (only when the user asks): pass site as its title or address.',
-      'parameters': {
-        'type': 'object',
-        'properties': {
-          'action': {'type': 'string', 'enum': ['list', 'unpublish']},
-          'site': {'type': 'string', 'description': 'Title or address of the site (for unpublish).'},
-        },
-        'required': ['action'],
-      },
-    },
-  };
-
-  /// The user's Telesia projects: list, create, put this chat in one, save a file or a note into one.
   static final Map<String, dynamic> projectsTool = {
     'type': 'function',
     'function': {
@@ -746,17 +722,6 @@ class AppState extends ChangeNotifier {
     return hits.length == 1 ? hits.first : null;
   }
 
-  static Site? _siteFor(String q) {
-    final t = q.trim().toLowerCase().replaceFirst(RegExp(r'^https?://'), '').replaceAll(RegExp(r'/+$'), '');
-    if (t.isEmpty) return null;
-    final live = Sites.I.list.where((s) => s.url.isNotEmpty).toList();
-    for (final s in live) {
-      final u = s.url.toLowerCase().replaceFirst(RegExp(r'^https?://'), '').replaceAll(RegExp(r'/+$'), '');
-      if (u == t || s.id == q.trim() || s.title.toLowerCase() == t) return s;
-    }
-    final hits = live.where((s) => s.title.toLowerCase().contains(t) || s.url.toLowerCase().contains(t)).toList();
-    return hits.length == 1 ? hits.first : null;
-  }
 
   static ConnDef? _connDefFor(String name) {
     final q = name.trim().toLowerCase();
