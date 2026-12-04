@@ -50,16 +50,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          {
-            echo "=== ANALYZE ==="
-            cat /tmp/analyze.txt 2>/dev/null
-            echo
-            echo "=== TESTS (tail) ==="
-            tail -c 200000 /tmp/tests.txt 2>/dev/null
-          } > check-report.txt
-          wc -c check-report.txt
+          cp /tmp/analyze.txt check-analyze.txt
+          cp /tmp/tests.txt check-tests.txt
           git config user.name diag
           git config user.email diag@example.com
-          git add -f check-report.txt
-          git commit -m "diag: check report"
+          git add -f check-analyze.txt check-tests.txt
+          git commit -m "diag: full check logs"
           git push -f origin HEAD:diag-check
