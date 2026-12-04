@@ -2,13 +2,18 @@ name: Check (analyze + tests, no build)
 
 # Owner request: run flutter analyze and flutter test in CI without building an APK.
 # Mirrors dev-check.yml's environment (pinned Flutter, generated platform folders)
-# but stops after the tests.
+# but stops after the tests. Test failures are reported on issue #44 so the self-dev
+# session can see them (the phone cannot run Flutter).
 
 on:
   push:
     branches: ['**']
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
 
 concurrency:
   group: check-${{ github.ref }}
@@ -47,4 +52,21 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: Tests
-        run: flutter test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          flutter test 2>&1 | tee test.txt
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ]; then
+            {
+              echo "## Test failures (${{ github.sha }})"
+              echo
+              echo '```'
+              tail -300 test.txt
+              echo '```'
+            } > tbody.md
+            gh issue comment 44 --body-file tbody.md || true
+            echo "::error::tests failed"
+            exit 1
+          fi
