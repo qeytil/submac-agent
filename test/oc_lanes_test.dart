@@ -122,8 +122,8 @@ void main() {
       // The owner's chat runs on opencode: its opening prompt, a steering message sent while it works, and its
       // continue-after-a-length-cut prompt. A bot's and a team's turn no longer use opencode (owner 2026-11-07);
       // their cut replies are continued by the bot engine.
-      expect(RegExp(r'oc\.prompt\(').allMatches(runner).length, 3);
-      expect(RegExp(r'oc\.prompt\([^;]*model: laneModel').allMatches(runner).length, 3, reason: 'every prompt names its lane');
+      expect(RegExp(r'oc\.prompt\(').allMatches(runner).length, 4);
+      expect(RegExp(r'oc\.prompt\([^;]*model: laneModel').allMatches(runner).length, 4, reason: 'every prompt names its lane');
       expect(runner, contains('OcLane.pick(background: background, officeWork: true, botModel: b.model)'));
       expect(runner, contains('bool background = true,'), reason: 'team work is background unless the caller says otherwise');
       // Office jobs: only answering the owner's own message in the team chat is foreground (owner 2026-11-03).

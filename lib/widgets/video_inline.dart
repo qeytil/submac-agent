@@ -114,19 +114,13 @@ class _InlineVideoState extends State<InlineVideo> {
         borderRadius: Radii.sheetAll,
         child: ColoredBox(
           color: widget.full ? Colors.black : p.bubble,
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: ConstrainedBox(
-              constraints: widget.full ? const BoxConstraints() : const BoxConstraints(maxWidth: 380),
-              child: AspectRatio(
-                aspectRatio: 16 / 9,
-                child: AnimatedSwitcher(
-                  duration: SubMotion.of(context, SubMotion.base),
-                  switchInCurve: SubMotion.settle,
-                  switchOutCurve: SubMotion.leave,
-                  child: KeyedSubtree(key: ValueKey(_phase), child: body),
-                ),
-              ),
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: AnimatedSwitcher(
+              duration: SubMotion.of(context, SubMotion.base),
+              switchInCurve: SubMotion.settle,
+              switchOutCurve: SubMotion.leave,
+              child: KeyedSubtree(key: ValueKey(_phase), child: body),
             ),
           ),
         ),
