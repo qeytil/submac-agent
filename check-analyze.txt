@@ -1,0 +1,17 @@
+Analyzing submac-agent...                                       
+
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/screens/live_screen.dart:44:26 • use_build_context_synchronously
+warning • Duplicate import. Try removing all but one import of the library • lib/screens/settings_screen.dart:18:8 • duplicate_import
+warning • Duplicate import. Try removing all but one import of the library • lib/screens/settings_screen.dart:20:8 • duplicate_import
+warning • The value of the field '_froms' isn't used. Try removing the field, or using it • lib/screens/settings_screen.dart:519:16 • unused_field
+warning • The declaration '_hm' isn't referenced. Try removing the declaration of '_hm' • lib/screens/settings_screen.dart:525:17 • unused_element
+warning • The declaration '_pickTime' isn't referenced. Try removing the declaration of '_pickTime' • lib/screens/settings_screen.dart:527:16 • unused_element
+warning • The value of the local variable 'p' isn't used. Try removing the variable or using it • lib/screens/settings_screen.dart:540:11 • unused_local_variable
+warning • The declaration '_hmQuiet' isn't referenced. Try removing the declaration of '_hmQuiet' • lib/screens/settings_screen.dart:710:17 • unused_element
+warning • The declaration '_when' isn't referenced. Try removing the declaration of '_when' • lib/screens/settings_screen.dart:717:17 • unused_element
+   info • Use a function declaration rather than a variable assignment to bind a function to a name. Try rewriting the closure assignment as a function declaration • lib/services/chat_export.dart:39:11 • prefer_function_declarations_over_variables
+   info • Unnecessary constructor invocation. Try using a collection literal • lib/services/web_tools.dart:324:18 • prefer_collection_literals
+   info • Unnecessary braces in a string interpolation. Try removing the braces • lib/widgets/model_picker.dart:62:13 • unnecessary_brace_in_string_interps
+
+12 issues found. (ran in 27.0s)
+ANALYZE_RC=0
