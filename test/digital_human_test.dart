@@ -39,9 +39,13 @@ void main() {
     });
 
     test('shouldSleep when idle past threshold', () {
-      // Manually backdate lastActivity to simulate idleness
-      hb.sleep(); // put to sleep to avoid auto-wake in tick
-      expect(hb.shouldSleep, true);
+      final fresh = Heartbeat(id: 'test-hb-fresh', idleThreshold: const Duration(hours: 1));
+      expect(fresh.shouldSleep, isFalse, reason: 'just active, threshold not reached');
+      final idle = Heartbeat(id: 'test-hb-idle', idleThreshold: Duration.zero);
+      expect(idle.shouldSleep, isTrue, reason: 'past its threshold');
+      idle.sleep();
+      expect(idle.isAlive, isFalse);
+      expect(idle.shouldSleep, isFalse, reason: 'already asleep, nothing to do');
     });
   });
 

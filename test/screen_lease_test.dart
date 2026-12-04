@@ -44,7 +44,7 @@ void main() {
     // The app's tool list is _ocAppTools since the bots leak audit (2026-11-03); _mcpTools scopes it per caller.
     final tools = src.substring(src.indexOf('_ocAppTools() => ['), src.indexOf('List<Map<String, dynamic>> _mcpTools('));
     expect(tools, contains('if (agentEnabled) ...['));
-    expect(tools, contains('...BrowserJobs.definitions'));
+    expect(tools, contains('...BrowserAgent.definitions'));
     expect(tools, contains('...PhoneTools.definitions'));
     expect(tools, contains('SystemTools.definitions()'));
     expect(tools, contains('WhatsAppTools.definition'));
