@@ -13,6 +13,9 @@
     "lib/screens/bot_store_screen.dart": {
       "28": 1
     },
+    "lib/screens/case_screen.dart": {
+      "26": 1
+    },
     "lib/screens/connectors_screen.dart": {
       "24": 1,
       "26": 1
@@ -255,6 +258,8 @@
     "lib/widgets/hark_cards.dart": {
       "10": 1,
       "12": 1,
+      "4": 1,
+      "5": 1,
       "6": 1,
       "8": 1
     },
