@@ -25,19 +25,25 @@ jobs:
           git merge --no-edit origin/investigation/phase-1 > /tmp/m.log 2>&1
           rc=$?
           if [ $rc -ne 0 ]; then
-            git merge --abort >> /tmp/m.log 2>&1
+            git merge --abort
             git merge -X theirs --no-edit origin/investigation/phase-1 > /tmp/m2.log 2>&1
             rc=$?
-            tail -30 /tmp/m2.log
-          else
-            tail -5 /tmp/m.log
+            if [ $rc -ne 0 ]; then
+              # remaining conflicts are modify/delete; phase-1's content is already in the
+              # working tree, so staging resolves them in favour of phase-1.
+              git diff --name-only --diff-filter=U > /tmp/conf.txt
+              cat /tmp/conf.txt
+              git add -A
+              git commit --no-edit >> /tmp/m2.log 2>&1
+              rc=$?
+            fi
           fi
           if [ $rc -ne 0 ]; then
-            git status | head -40
             echo "::error title=merge failed::$(tail -25 /tmp/m2.log | tr '\n' '|')"
             exit 1
           fi
           echo "VERSION=$(awk '/^version:/{print $2}' pubspec.yaml)"
+          git --no-pager log --oneline -3
           git push origin HEAD:main > /tmp/p.log 2>&1
           prc=$?
           cat /tmp/p.log
