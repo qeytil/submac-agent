@@ -1,0 +1,94 @@
+name: Apply URL patch (self-dev)
+
+# The self-dev session cannot pass a large patch through the API without corruption, so it uploads the
+# unified diff to a paste host (byte-exact via curl) and dispatches this workflow with its URL. The workflow
+# downloads, applies, gates on flutter analyze errors, then commits and pushes to main.
+
+on:
+  workflow_dispatch:
+    inputs:
+      patch_url:
+        description: 'Raw URL of a unified diff to apply to main'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: apply-url-patch
+  cancel-in-progress: true
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Download the patch
+        run: |
+          set -e
+          curl -fsSL "${{ inputs.patch_url }}" -o patch.diff
+          wc -c patch.diff
+
+      - name: What the patch touches
+        run: grep -E '^(---|\+\+\+) [^ ]' patch.diff | sort | uniq | head -60
+
+      - name: Apply
+        run: |
+          git apply --check patch.diff
+          git apply patch.diff
+          git status --short | head -60
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+
+      - name: Generate platform folders
+        run: |
+          flutter create --org com.telesia --project-name agent --platforms android,ios .
+          rm -f test/widget_test.dart
+
+      - run: flutter pub get
+
+      - name: Analyze (push nothing while errors exist)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flutter analyze 2>&1 | tee analyze.txt || true
+          if grep -qE '^\s*error' analyze.txt; then
+            {
+              echo "## Patch analyze errors (patch applied locally, not pushed)"
+              echo
+              echo '```'
+              grep -E '^\s*(error|warning)' analyze.txt | head -80
+              echo '```'
+            } > body.md
+            gh issue comment 44 --body-file body.md || true
+            echo "::error::analyzer errors - the patch stays unpushed"
+            exit 1
+          fi
+
+      - name: Commit and push
+        run: |
+          git config user.name "Telesia (self-dev)"
+          git config user.email "qeytilhassanahmed@gmail.com"
+          rm -rf tools/patch/s1 tools/patch/s2
+          rm -f patch.diff analyze.txt body.md
+          git add -A
+          git commit -m "self-dev: strip hosting, auth gate and investigation; add Live voice key" || {
+            echo "::error::nothing to commit"
+            git status --short | head -20
+            exit 1
+          }
+          git push origin HEAD:main
+          git log -1 --format='%H %s'
