@@ -76,7 +76,7 @@ class UserMessageView extends StatelessWidget {
     final serif = quote == null && text.length <= Lux.promptSerifMax && !text.contains('\n\n');
     final style = serif
         ? Brand.serif(size: Lux.prompt, color: p.text, height: 1.3)
-        : TextStyle(fontSize: Lux.read, height: Lux.readHeight, color: p.text);
+        : TextStyle(fontSize: Lux.messageRead, height: Lux.messageReadHeight, color: p.text);
     // Arrives like every new message (fade, slight rise and scale, 1 s); history never animates.
     return MessageArrive(
       key: ValueKey('in-${message.id}'),
@@ -85,7 +85,7 @@ class UserMessageView extends StatelessWidget {
       mine: true,
       onDone: () => message.animateIn = false,
       child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(Space.x8, Space.x3, Space.x4, Space.x2),
+        padding: const EdgeInsetsDirectional.fromSTEB(Space.x8, Space.x2, Space.x4, Space.x1),
         child: ValueListenableBuilder<String?>(
           valueListenable: selectedReply,
           builder: (context, sel, _) {
@@ -116,7 +116,7 @@ class UserMessageView extends StatelessWidget {
                     // Your words sit in a soft filled bubble on the end side; Telesia's answers stay free-standing type,
                     // so who said what reads at a glance.
                     child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: (MediaQuery.sizeOf(context).width * 0.84).clamp(0, 560).toDouble()),
+                      constraints: BoxConstraints(maxWidth: (MediaQuery.sizeOf(context).width * 0.8).clamp(0, 460).toDouble()),
                       child: Container(
                         key: ValueKey('user-bubble-${message.id}'),
                         padding: const EdgeInsetsDirectional.fromSTEB(Space.x3, Space.x2, Space.x3, Space.x2),

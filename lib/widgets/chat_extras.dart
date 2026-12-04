@@ -18,11 +18,15 @@ import '../services/reply_text.dart' show majorityDir;
 /// still streaming only re-lays out its last paragraph; a very long last block (a big code sample)
 /// refreshes a few times a second instead of every frame.
 class StreamingMarkdown extends StatefulWidget {
-  const StreamingMarkdown(this.data, {super.key, this.live = false});
+  const StreamingMarkdown(this.data, {super.key, this.live = false, this.size, this.height});
   final String data;
 
   /// The text is still growing.
   final bool live;
+
+  /// Reading size/leading for the chat (owner 2026-12-04: the chat is set a little smaller than the shared default).
+  final double? size;
+  final double? height;
 
   @override
   State<StreamingMarkdown> createState() => _StreamingMarkdownState();
@@ -78,7 +82,7 @@ class _StreamingMarkdownState extends State<StreamingMarkdown> {
           key: ValueKey('md-$i'),
           text: c,
           fadeFirst: widget.live && i >= _texts.length,
-          child: Directionality(textDirection: majorityDir(c), child: MarkdownView(c)));
+          child: Directionality(textDirection: majorityDir(c), child: MarkdownView(c, size: widget.size, height: widget.height)));
       if (i < _texts.length) {
         _texts[i] = c;
         _widgets[i] = w;

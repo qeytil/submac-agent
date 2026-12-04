@@ -25,13 +25,23 @@ enum NotifFrom {
 class NotifChannels {
   NotifChannels._();
 
-  static const agent = 'telesia_agent_v2';
-  static const bots = 'telesia_bots_v2';
-  static const teams = 'telesia_teams_v2';
+  static const agent = 'telesia_agent_v3';
+  static const bots = 'telesia_bots_v3';
+  static const teams = 'telesia_teams_v3';
   static const work = 'telesia_work_v2';
 
-  /// Channels from before the chime: removed so the phone's settings list only the ones in use.
-  static const retired = ['telesia_tasks', 'telesia_tasks_v2', 'telesia_bot_msgs'];
+  /// Channels from before the chime: removed so the phone's settings list only the ones in use. This must match
+  /// Notifier.kt's RETIRED list, or a post lands on a channel the native side just deleted and is dropped.
+  static const retired = [
+    'telesia_tasks',
+    'telesia_tasks_v2',
+    'telesia_bot_msgs',
+    'telesia_agent_v2',
+    'telesia_bots_v2',
+    'telesia_teams_v2',
+    'telesia_teams_needs_v2',
+    'telesia_asks',
+  ];
 
   static String of(NotifFrom from) => switch (from) {
         NotifFrom.agent => agent,

@@ -1100,7 +1100,7 @@ class PhotoGridCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Expandable(
-        height: 230,
+        height: 190,
         child: GridView.count(
         crossAxisCount: cols,
         childAspectRatio: cols == 1 ? 1.6 : 1,
@@ -1153,7 +1153,7 @@ class _ImageStackCardState extends State<ImageStackCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            height: 200,
+            height: 165,
             child: PageView.builder(
               controller: _ctrl,
               padEnds: false,
@@ -1167,7 +1167,7 @@ class _ImageStackCardState extends State<ImageStackCard> {
                   onTap: () => openImageViewer(context, items[i].src, gallery: [for (final e in items) e.src]),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: pictureFor(items[i].src, width: double.infinity, height: 200),
+                    child: pictureFor(items[i].src, width: double.infinity, height: 165),
                   ),
                 ),
               ),
@@ -1382,7 +1382,7 @@ class AgentToolsDir {
 /// Shows a picture in its real shape: a 9:16 wallpaper stays tall, a banner stays wide.
 /// Nothing is cropped; very tall pictures are capped so the chat stays readable.
 class TrueShapeImage extends StatefulWidget {
-  const TrueShapeImage(this.image, {super.key, this.maxHeight = 460});
+  const TrueShapeImage(this.image, {super.key, this.maxHeight = 300});
   final ImageProvider image;
   final double maxHeight;
 

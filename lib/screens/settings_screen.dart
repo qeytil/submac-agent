@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -14,7 +15,6 @@ import '../services/oc_engine.dart';
 import '../services/system_bridge.dart';
 import '../services/live_keys.dart';
 import '../services/full_access.dart';
-import '../services/notif_center.dart';
 import '../services/tools.dart';
 import '../services/wake_word.dart';
 import '../widgets/logo.dart';
@@ -392,41 +392,14 @@ class _PrivacyPage extends StatelessWidget {
 
 // ------------------------------------------------------------------ Notifications
 
-/// The owner's notification choices (owner 2026-12-03: one switch was not enough): what to hear from,
-/// quiet hours, and the recent list of results (including the ones quiet hours held back).
+/// The owner's notification choices: results always report when a task finishes (only viewing that exact chat stays
+/// quiet), plus whether Android itself allows Telesia's notifications.
 class _NotificationsPage extends StatelessWidget {
   const _NotificationsPage();
 
-  static const _froms = [
-    (NotifFrom.agent, 'From Telesia', 'Answers and results of your own chats and tasks'),
-    (NotifFrom.bot, 'From bots', 'Your bots reporting back in their own chats'),
-    (NotifFrom.team, 'From teams', 'Team posts and questions for you'),
-  ];
-
-  static String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-
-  Future<void> _pickTime(BuildContext context, NotifCenter c, {required bool start}) async {
-    final now = DateTime.now();
-    final t = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(DateTime(now.year, now.month, now.day, now.hour, now.minute)),
-    );
-    if (t == null) return;
-    await c.setQuietTime(start: start, value: '${t.hour}:${t.minute}');
-  }
-
   @override
   Widget build(BuildContext context) {
-    final state = _watchSettings(context);
-    final p = Palette.of(context);
     return _Page('Notifications', [
-      _Group([
-        SwitchListTile(
-          title: const Text('Tell me when a task is done'),
-          value: state.notifyWhenDone,
-          onChanged: state.setNotifyWhenDone,
-        ),
-      ]),
       const _Group([_NotifHealth()]),
     ]);
   }
@@ -528,12 +501,32 @@ class _EnginePageState extends State<_EnginePage> {
   bool _checking = false;
   bool _failed = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // Check as soon as the page opens, and pick up the quiet startup check's answer.
+    _latest = OcEngine.available.value;
+    OcEngine.available.addListener(_onAvailable);
+    unawaited(_check());
+  }
+
+  @override
+  void dispose() {
+    OcEngine.available.removeListener(_onAvailable);
+    super.dispose();
+  }
+
+  void _onAvailable() {
+    final v = OcEngine.available.value;
+    if (v != null && mounted) setState(() => _latest = v);
+  }
+
   Future<void> _check() async {
     setState(() {
       _checking = true;
       _failed = false;
     });
-    final v = await OcEngine.latest();
+    final v = await OcEngine.checkNow();
     if (!mounted) return;
     setState(() {
       _checking = false;
@@ -573,7 +566,7 @@ class _EnginePageState extends State<_EnginePage> {
       if (newer)
         _Group([
           ListTile(
-            title: const Text('Update Telesia'),
+            title: const Text('Update opencode'),
             subtitle: const Text('The engine ships inside Telesia, so the newest app carries the newest engine.'),
             trailing: Icon(Icons.system_update_alt_rounded, color: muted),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AppUpdateScreen())),
@@ -586,21 +579,6 @@ class _EnginePageState extends State<_EnginePage> {
           ),
         ]),
     ]);
-  }
-
-  static String _hmQuiet(String s) {
-    final n = NotifCenter.normTime(s);
-    return n ?? s;
-  }
-
-  static String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-
-  static String _when(DateTime at, {required DateTime now}) {
-    final d = now.difference(at);
-    if (d.inMinutes < 1) return 'now';
-    if (d.inMinutes < 60) return '${d.inMinutes} min ago';
-    if (d.inHours < 24) return '${d.inHours} h ago';
-    return _hm(at);
   }
 }
 

@@ -23,12 +23,15 @@ import '../ui/tokens.dart';
 
 class MarkdownView extends StatelessWidget {
   final String data;
-  const MarkdownView(this.data, {super.key});
+  /// The reading size; the chat passes a slightly smaller size than the shared default (owner 2026-12-04).
+  final double? size;
+  final double? height;
+  const MarkdownView(this.data, {super.key, this.size, this.height});
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    final base = TextStyle(fontSize: Lux.read, height: Lux.readHeight, color: p.text);
+    final base = TextStyle(fontSize: size ?? Lux.read, height: height ?? Lux.readHeight, color: p.text);
     return MarkdownBody(
       // U+2010/2011/202F have no glyph in the app's fonts and drew as "_" (CB-43).
       data: cleanGlyphs(fixInlineCards(data)),
@@ -125,7 +128,7 @@ class InlinePicture extends StatelessWidget {
   final String src;
   final String alt;
 
-  static const _maxHeight = 300.0;
+  static const _maxHeight = 220.0;
 
   @override
   Widget build(BuildContext context) {

@@ -107,24 +107,29 @@ class Lux {
   const Lux._();
 
   /// Side margin of the reading column.
-  static const double gutter = 24;
+  static const double gutter = 20;
 
   /// Space kept free on the far side of your own message.
   static const double promptInset = 56;
 
   /// Air between two turns.
-  static const double turnGap = 36;
+  static const double turnGap = 28;
 
   /// Air between two blocks of one reply (a paragraph, a table, a file).
-  static const double blockGap = 18;
+  static const double blockGap = 14;
 
-  /// Reading size and leading of Telesia's prose.
+  /// Reading size and leading of Telesia's prose (shared; the composer types at this size).
   static const double read = 16.5;
   static const double readHeight = 1.62;
 
+  /// The chat's own, tighter reading size and leading (owner 2026-12-04: the chat was too large). The composer keeps
+  /// [read], so the keyboard's line stays the same height while the messages above it are lighter.
+  static const double messageRead = 15.0;
+  static const double messageReadHeight = 1.5;
+
   /// Your own message, in the serif, when it is short enough to read as a line.
-  static const double prompt = 21;
-  static const int promptSerifMax = 220;
+  static const double prompt = 18.5;
+  static const int promptSerifMax = 200;
 
   /// The wordmark in the top bar.
   static const double wordmark = 24;

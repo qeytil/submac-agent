@@ -189,8 +189,8 @@ class MediaPicture extends StatelessWidget {
   Widget build(BuildContext context) {
     return MediaResolve(
       path: path,
-      loading: (c) => const Align(alignment: AlignmentDirectional.centerStart, child: MediaPlaceholder(width: 240, height: 240)),
-      gone: (c, retry) => SizedBox(width: 240, child: _Away(aspect: 1, retry: retry)),
+      loading: (c) => const Align(alignment: AlignmentDirectional.centerStart, child: MediaPlaceholder(width: 200, height: 200)),
+      gone: (c, retry) => SizedBox(width: 200, child: _Away(aspect: 1, retry: retry)),
       ready: (c, f) => _ready(c, f),
     );
   }
@@ -203,8 +203,8 @@ class MediaPicture extends StatelessWidget {
         onLongPress: () => showMediaActions(context, card),
         // Narrower than the reply column, as Hark shows a generated picture (about 288 wide, no caption).
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 288),
-          child: ClipRRect(borderRadius: Radii.fieldAll, child: TrueShapeImage(FileImage(file), maxHeight: 420)),
+          constraints: const BoxConstraints(maxWidth: 240),
+          child: ClipRRect(borderRadius: Radii.fieldAll, child: TrueShapeImage(FileImage(file), maxHeight: 300)),
         ),
       ),
     );
@@ -225,7 +225,7 @@ class MediaPhotoStack extends StatelessWidget {
     final shown = paths.take(4).toList();
     return LayoutBuilder(builder: (context, c) {
       final col = c.maxWidth.isFinite ? c.maxWidth : 380.0;
-      final w = (col * 0.56).clamp(140.0, 240.0);
+      final w = (col * 0.56).clamp(110.0, 190.0);
       final h = w * 0.78;
       final n = shown.length;
       final step = n <= 1 ? 0.0 : (col - w - Space.x2) / (n - 1);
@@ -307,7 +307,7 @@ class MediaSound extends StatelessWidget {
           onTap: () => _open(context, card),
           onLongPress: () => showMediaActions(context, card),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 260),
+            constraints: const BoxConstraints(maxWidth: 220),
             child: DecoratedBox(
               decoration: BoxDecoration(color: p.text, borderRadius: BorderRadius.circular(Radii.pill)),
               child: Padding(
@@ -349,7 +349,7 @@ class MediaVideo extends StatelessWidget {
       onLongPress: () => showMediaActions(context, card),
       child: MediaResolve(
         path: path,
-        loading: (c) => const MediaPlaceholder(height: 180),
+        loading: (c) => const MediaPlaceholder(height: 150),
         gone: (c, retry) => _Away(aspect: 16 / 9, retry: retry),
         ready: (c, f) => InlineVideo(path: f.path, poster: _poster, onExpand: () => _open(context, card)),
       ),

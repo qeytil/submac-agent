@@ -65,7 +65,7 @@ class MessageText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(textDirection: textDirOf(text), child: StreamingMarkdown(text, live: live));
+    return Directionality(textDirection: textDirOf(text), child: StreamingMarkdown(text, live: live, size: Lux.messageRead, height: Lux.messageReadHeight));
   }
 }
 
@@ -81,10 +81,10 @@ class ReplyBubble extends StatelessWidget {
     return Align(
       alignment: AlignmentDirectional.centerStart,
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: (MediaQuery.sizeOf(context).width * 0.9).clamp(0, 760).toDouble()),
+        constraints: BoxConstraints(maxWidth: (MediaQuery.sizeOf(context).width * 0.92).clamp(0, 640).toDouble()),
         child: Container(
           key: const ValueKey('reply-bubble'),
-          padding: const EdgeInsetsDirectional.fromSTEB(Space.x4, Space.x3, Space.x4, Space.x3),
+          padding: const EdgeInsetsDirectional.fromSTEB(Space.x3, Space.x2, Space.x3, Space.x2),
           decoration: BoxDecoration(
             color: p.sheet,
             borderRadius: const BorderRadiusDirectional.only(

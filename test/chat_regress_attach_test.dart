@@ -184,7 +184,7 @@ void main() {
       expect(pick.indexOf('AttachLimits.check('), lessThan(pick.indexOf('_readPicked(')));
       final share = src.substring(src.indexOf('Future<void> _takeShare('), src.indexOf('Future<XFile?> _shoot('));
       expect(share.indexOf('AttachLimits.check('), lessThan(share.indexOf('readAsBytes()')));
-      final cam = src.substring(src.indexOf('Future<void> _camera('), src.indexOf('Future<void> _scanText('));
+      final cam = src.substring(src.indexOf('Future<void> _camera('), src.indexOf('Future<void> _toggleDictation('));
       expect(cam.indexOf('AttachLimits.check('), lessThan(cam.indexOf('readAsBytes()')));
     });
   });

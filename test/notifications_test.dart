@@ -94,9 +94,9 @@ void main() {
     test('Agent, Bots, Teams and Background work each have their own new channel', () {
       final ids = NotifFrom.values.map(NotifChannels.of).toList();
       expect(ids.toSet().length, NotifFrom.values.length);
-      expect(NotifChannels.of(NotifFrom.agent), 'telesia_agent_v2');
-      expect(NotifChannels.of(NotifFrom.bot), 'telesia_bots_v2');
-      expect(NotifChannels.of(NotifFrom.team), 'telesia_teams_v2');
+      expect(NotifChannels.of(NotifFrom.agent), 'telesia_agent_v3');
+      expect(NotifChannels.of(NotifFrom.bot), 'telesia_bots_v3');
+      expect(NotifChannels.of(NotifFrom.team), 'telesia_teams_v3');
       expect(NotifChannels.of(NotifFrom.work), 'telesia_work_v2');
       for (final id in ids) {
         expect(NotifChannels.retired, isNot(contains(id)), reason: 'a channel keeps its old sound: new ids only');

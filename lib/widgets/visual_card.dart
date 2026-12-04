@@ -43,7 +43,7 @@ class VisualCard extends StatelessWidget {
             body.trim(),
             fit: BoxFit.contain,
             // A tall drawing gets a bounded window: the chat stays scannable, the drawing stays whole.
-            height: 300,
+            height: 220,
             // A drawing that does not parse shows a quiet tile, never a broken chat.
             errorBuilder: (c, e, s) => SizedBox(
               height: 120,
@@ -102,7 +102,7 @@ class _SvgFileCardState extends State<SvgFileCard> {
         child: _body != null && VisualCard.isSvg(_body!)
             ? ClipRRect(
                 borderRadius: Radii.fieldAll,
-                child: SvgPicture.string(_body!.trim(), fit: BoxFit.contain, height: 300, errorBuilder: (c, e, s) => _tile(context, name)),
+                child: SvgPicture.string(_body!.trim(), fit: BoxFit.contain, height: 220, errorBuilder: (c, e, s) => _tile(context, name)),
               )
             : _tile(context, name),
       ),

@@ -89,9 +89,8 @@ extension AppStateNotifications on AppState {
   /// reply typed in a notification (to Telesia or to a bot). Bot wakes report through their own outcome.
   void _notifyRunEnd(String convId, List<ChatMessage> list, AgentRun run, {required bool scheduled, required bool fromNote}) {
     if (run.cancelled) return;
-    // A task the user started also says it is done, when "Notify when done" is on (owner 2026-11-09: long tasks
-    // used to finish in silence). Scheduled tasks and notification replies always report.
-    if (!scheduled && !fromNote && !notifyWhenDone) return;
+    // Every finished task reports (owner 2026-12-04): the only suppression is when the user is looking at that exact
+    // chat right now. The "Tell me when done" switch no longer gates this.
     if (appVisible && currentId == convId) return;
     final reply = OcRunEnd.replyOf(list, run.wrote);
     final failed = reply.isEmpty && list.any((m) => run.wrote.contains(m.id) && (m.error?.isNotEmpty ?? false));

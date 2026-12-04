@@ -18,21 +18,17 @@ import '../services/bots.dart';
 import '../services/byok.dart';
 import 'browser_card.dart';
 import '../models.dart';
-import '../screens/live_screen.dart';
 import '../services/attach_limits.dart';
 import '../services/full_access.dart';
 import '../services/thinking_level.dart';
-import '../services/doc_tools.dart';
 import '../theme.dart';
 import 'chat_extras.dart';
 import 'logo.dart';
 import 'message_view.dart';
 import 'model_picker.dart';
 import 'sub_icon.dart';
-import 'meeting_sheet.dart';
 import '../ui/tokens.dart';
 import '../ui/i18n.dart';
-import '../screens/skills_screen.dart';
 import '../screens/models_screen.dart';
 import 'chat/activity.dart';
 import 'chat/activity_groups.dart';
@@ -229,24 +225,6 @@ class _ComposerState extends State<Composer> {
     setState(() => _attachments.add(Attachment(name: name, mime: 'image/jpeg', bytes: bytes)));
   }
 
-  Future<void> _scanText() async {
-    final x = await _shoot();
-    if (x == null) return;
-    try {
-      final text = (await DocTools.ocrFile(x.path)).trim();
-      if (!mounted) return;
-      if (text.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No text found in that picture.')));
-        return;
-      }
-      final t = _ctrl.text.trim().isEmpty ? text : '${_ctrl.text}\n$text';
-      _ctrl.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
-      _openBox();
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('I can\'t read the text in that picture. A sharper, closer photo helps.')));
-    }
-  }
-
   Future<void> _toggleDictation() async {
     if (_listening) {
       await _stt.stop();
@@ -374,7 +352,6 @@ class _ComposerState extends State<Composer> {
   }
 
   void _plusMenu() {
-    final state = context.read<AppState>();
     showModalBottomSheet<void>(
       sheetAnimationStyle: SubMotion.sheet,
       context: context,
@@ -388,14 +365,6 @@ class _ComposerState extends State<Composer> {
               onTap: () {
                 Navigator.pop(ctx);
                 _camera();
-              },
-            ),
-            ListTile(
-              title: const Text('Scan text'),
-              subtitle: const Text('Photograph a page and turn it into text'),
-              onTap: () {
-                Navigator.pop(ctx);
-                _scanText();
               },
             ),
             ListTile(
@@ -414,43 +383,7 @@ class _ComposerState extends State<Composer> {
                 _pick();
               },
             ),
-            ListTile(
-              title: const Text('Record a meeting'),
-              subtitle: const Text('Get notes, decisions and who does what'),
-              onTap: () {
-                Navigator.pop(ctx);
-                showMeetingRecorder(context);
-              },
-            ),
-            ListTile(
-              title: const Text('Talk live'),
-              subtitle: const Text('A voice conversation with Telesia'),
-              onTap: () {
-                Navigator.pop(ctx);
-                openLive(context);
-              },
-            ),
-            ListTile(
-              title: Text(tr('Skills')),
-              subtitle: const Text('Documents, scans, translation and more'),
-              onTap: () {
-                Navigator.pop(ctx);
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const SkillsScreen()));
-              },
-            ),
             const SizedBox(height: Space.x2),
-            StatefulBuilder(
-              builder: (c, set) => SwitchListTile(
-                title: const Text('Deep research'),
-                subtitle: const Text('One clear report, with sources'),
-                value: state.deepResearch,
-                onChanged: (v) {
-                  state.setDeepResearch(v);
-                  set(() {});
-                },
-              ),
-            ),
-            const SizedBox(height: 8),
           ],
         ),
       ),

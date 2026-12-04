@@ -446,23 +446,42 @@ extension AppStateAgentRunner on AppState {
           final sent = DateTime.now();
           var drops = oc.streamDrops;
           var checked = sent;
-          while (!done.isCompleted && !run.cancelled) {
-            await Future.any([done.future, Future<void>.delayed(const Duration(seconds: 1))]);
-            if (done.isCompleted || run.cancelled) break;
-            // The event stream dropped, or nothing changed for a while: ask the engine itself, so a lost stream or a
-            // stopped engine never leaves the chat "Working" forever (bug hunt 2026-11-06).
-            final now = DateTime.now();
-            if (OcWatch.due(now: now, sent: sent, seen: seen, checked: checked, dropped: oc.streamDrops != drops)) {
-              checked = now;
-              drops = oc.streamDrops;
-              if (await oc.recover(turn, since: began)) {
-                sync();
-                if (!done.isCompleted) done.complete();
+          streamLoop:
+          while (true) {
+            while (!done.isCompleted && !run.cancelled) {
+              await Future.any([done.future, Future<void>.delayed(const Duration(seconds: 1))]);
+              if (done.isCompleted || run.cancelled) break;
+              // The event stream dropped, or nothing changed for a while: ask the engine itself, so a lost stream or a
+              // stopped engine never leaves the chat "Working" forever (bug hunt 2026-11-06).
+              final now = DateTime.now();
+              if (OcWatch.due(now: now, sent: sent, seen: seen, checked: checked, dropped: oc.streamDrops != drops)) {
+                checked = now;
+                drops = oc.streamDrops;
+                if (await oc.recover(turn, since: began)) {
+                  sync();
+                  if (!done.isCompleted) done.complete();
+                }
+              }
+              // A message the owner sends while this turn works steers it: opencode queues it and the reply
+              // carries on with it (owner 2026-11). Without this it only ran as a whole separate turn afterwards.
+              if (run.inbox.isNotEmpty) {
+                final queued = List<String>.of(run.inbox);
+                run.inbox.clear();
+                var sentQ = false;
+                for (final q in queued) {
+                  if (q.trim().isEmpty) continue;
+                  await oc.prompt(session, [{'type': 'text', 'text': q}], system: layer, model: laneModel);
+                  sentQ = true;
+                }
+                if (sentQ) {
+                  done = Completer<void>();
+                  seen = DateTime.now();
+                }
               }
             }
-            // A message the owner sends while this turn works steers it: opencode queues it and the reply
-            // carries on with it (owner 2026-11). Without this it only ran as a whole separate turn afterwards.
-            if (run.inbox.isNotEmpty) {
+            // A message that arrived just as the model finished still steers: drain it here and keep streaming,
+            // instead of leaving it unread (it was skipped by the follow-up chain because its id is in [steered]).
+            if (!run.cancelled && run.inbox.isNotEmpty) {
               final queued = List<String>.of(run.inbox);
               run.inbox.clear();
               var sentQ = false;
@@ -471,11 +490,13 @@ extension AppStateAgentRunner on AppState {
                 await oc.prompt(session, [{'type': 'text', 'text': q}], system: layer, model: laneModel);
                 sentQ = true;
               }
-              if (sentQ) {
+              if (sentQ && !run.cancelled) {
                 done = Completer<void>();
                 seen = DateTime.now();
+                continue streamLoop;
               }
             }
+            break;
           }
           // The reply stopped because it ran out of room (finish "length"): opencode ends the turn quietly there, so
           // the reply used to stop mid-sentence. It is continued in the same session (owner 2026-11-06).

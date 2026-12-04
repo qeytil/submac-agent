@@ -275,6 +275,7 @@ extension AppStateChat on AppState {
     } catch (_) {}
     _bumpConversation(convId);
     Bots.I.userReplied(convId);
+    task.steered.add(userMsg.id);
     task.inbox.add(t);
     BrowserJobs.I.userSaid(convId, t);
     // R2 item 1: only a step that restarts to hear it is "reading"; a tool still running keeps its own line.

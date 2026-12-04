@@ -27,6 +27,7 @@ import 'services/events.dart';
 import 'services/rewards.dart';
 import 'services/push.dart';
 import 'services/updater.dart';
+import 'services/oc_engine.dart';
 import 'config.dart';
 import 'screens/home_screen.dart';
 import 'screens/intro_screen.dart';
@@ -124,6 +125,9 @@ Future<void> main() async {
   unawaited(Inbox.I.init().catchError((_) {}));
   // In-app updates: the update window shows on every start while a newer version is published.
   unawaited(Updater.I.init().catchError((_) {}));
+  // Quietly check whether a newer opencode engine is out (at most every few hours); the owner sees it in
+  // Settings > Engine and updates it by updating Telesia (owner 2026-12-04).
+  unawaited(OcEngine.checkQuietly().catchError((_) {}));
   // Billing (step 6): inert until /status says billing is on; finishes checking payments started before a restart.
   Billing.I.onToast = (m) {
     final ctx = appNavKey.currentContext;
@@ -192,6 +196,7 @@ class _AgentAppState extends State<AgentApp> with WidgetsBindingObserver {
     if (s == AppLifecycleState.resumed) {
       state.setAppVisible(true);
       unawaited(Updater.I.resumed());
+      unawaited(OcEngine.checkQuietly().catchError((_) {}));
       if (Supabase.instance.client.auth.currentSession != null) {
         Cloud.refreshStatus();
         // A task the phone killed while Telesia was away picks up where it left off.

@@ -139,7 +139,7 @@ class PageBuildPlan {
 /// still [running] (no preview of a page that is not finished), and afterwards the ```file cards of pages that already
 /// have their build card in this turn ([plan]). Anything else is left exactly as it was.
 String hidePageCards(String text, {required bool running, PageBuildPlan? plan}) {
-  if (!text.contains('```')) return text;
+  if (!text.contains('```') && !text.contains('![')) return text;
   final b = plan ?? PageBuildPlan.empty;
   if (!running && b.builds.isEmpty) return text;
   var out = text.replaceAllMapped(RegExp(r'\n?[ \t]*```(file|page)[ \t]*\n([\s\S]*?)(\n[ \t]*```[ \t]*(?=\n|$)|$)'), (m) {
@@ -157,6 +157,13 @@ String hidePageCards(String text, {required bool running, PageBuildPlan? plan}) 
     final first = m.group(2)!.trim();
     if (!RegExp(r'\.html?$', caseSensitive: false).hasMatch(first)) return m.group(0)!;
     return running || b.built(first) ? '' : m.group(0)!;
+  });
+  // A standalone page image ("![…](sites/x/index.html)"): it would become a second preview card after this scrub, so
+  // take it out here too (the build card is the page's only card, owner 2026-12-04).
+  out = out.replaceAllMapped(RegExp(r'!\[[^\]]*\]\(\s*([^)\s]+)[^)]*\)'), (m) {
+    final target = m.group(1)!.trim();
+    if (!RegExp(r'\.html?$', caseSensitive: false).hasMatch(target)) return m.group(0)!;
+    return (running || b.built(target)) ? '' : m.group(0)!;
   });
   return out == text ? text : out.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
 }
