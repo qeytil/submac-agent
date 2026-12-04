@@ -1,7 +1,7 @@
 class AppConfig {
   static const appName = 'Telesia';
   /// Shown in Settings; keep in step with pubspec.yaml (test/version_sync_test.dart guards this).
-  static const version = '1.13.154';
+  static const version = '1.13.155';
   static const supportEmail = 'contact@telesia.site';
   static const privacyUrl = 'https://telesia.site/telesiagent/privacypolicy';
   static const termsUrl = 'https://telesia.site/telesiaagent/termsofuse';
