@@ -7,6 +7,16 @@ extension AppStateSystem on AppState {
     try {
       await Projects.I.init();
     } catch (_) {}
+    try {
+      await Cases.I.init();
+    } catch (_) {}
+    try {
+      await CaseAbilityDefaults.I.init();
+    } catch (_) {}
+    try {
+      await CaseJobs.I.init();
+      await CaseEngine.init();
+    } catch (_) {}
     notifyWhenDone = local.prefs.getBool('notifyWhenDone') ?? true;
     // Easy mode was removed (plan 5.3): the normal app is the simple one.
     replyLanguage = local.prefs.getString('replyLanguage') ?? 'auto';
@@ -227,6 +237,9 @@ extension AppStateSystem on AppState {
       await Missions.I.armAll();
     } catch (_) {}
     await sideInits;
+    // Ask for Android's notification permission once, on our own (not through Firebase, which may never start):
+    // every "done" notice is dropped silently without it.
+    unawaited(_ensureNotifPermission());
     TelegramBridge.I.onMessage = _telegramAsk;
     // Awaited (it only reads the saved token; polling runs on its own) so a bot's first background task can already
     // message the owner on Telegram (bot_telegram).
@@ -326,6 +339,12 @@ extension AppStateSystem on AppState {
       if (b != null && _ringing == b.id) incomingCall.value = b;
       return;
     }
+    // An Investigation milestone opens the case room (docs/investigation.md §20).
+    if (payload.startsWith('case/')) {
+      openRequest.value = null;
+      openRequest.value = payload;
+      return;
+    }
     if (payload.startsWith('office/') || payload == 'approvals' || payload == 'inbox' || payload.startsWith('inbox/')) {
       if (payload.startsWith('inbox')) unawaited(Inbox.I.refresh());
       openRequest.value = null;
@@ -368,6 +387,20 @@ extension AppStateSystem on AppState {
     }
   }
 
+
+  /// Asks for Android's notification permission once (Android 13+) when it is off but still askable, a moment after
+  /// the app opens. Without it Android drops every notification silently; this no longer depends on Firebase.
+  Future<void> _ensureNotifPermission() async {
+    try {
+      final st = await Permission.notification.status;
+      if (st.isGranted || st.isPermanentlyDenied) return;
+      if (local.prefs.getBool('notif_perm_asked_v1') == true) return;
+      await Future.delayed(const Duration(seconds: 3));
+      if (!appVisible) return;
+      await local.prefs.setBool('notif_perm_asked_v1', true);
+      await Permission.notification.request();
+    } catch (_) {}
+  }
 
   Future<void> refreshPhoneAccess() async {
     phoneAccess = await DeviceAccess.isGranted();

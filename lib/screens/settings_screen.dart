@@ -4,11 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../app_state.dart';
 import '../config.dart';
 import '../services/cloud.dart';
 import '../services/device_access.dart';
+import '../services/notif_text.dart';
+import '../services/oc_engine.dart';
+import '../services/system_bridge.dart';
 import '../services/full_access.dart';
 import '../services/notif_center.dart';
 import '../services/notif_text.dart';
@@ -25,6 +29,8 @@ import '../ui/feedback_words.dart';
 import 'files_screen.dart' show FilesScreen, FilesView;
 import '../widgets/sidebar.dart';
 import '../widgets/update_window.dart';
+import 'billing/billing_widgets.dart';
+import 'case_settings_screen.dart';
 import 'connectors_screen.dart';
 import 'feedback_screen.dart';
 import 'inbox_screen.dart' show enterInviteCode;
@@ -85,10 +91,12 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
           ]),
           _Group([
             row('Phone access', const _PhonePage()),
+            row('Investigation', const CaseSettingsScreen()),
             row('Privacy', const _PrivacyPage()),
             row('Notifications', const _NotificationsPage()),
           ]),
           _Group([
+            row('Engine', const _EnginePage()),
             row('Advanced', const _AdvancedPage()),
             row('Help', const _HelpPage()),
           ]),
@@ -278,6 +286,21 @@ class _AccountPage extends StatelessWidget {
       ]),
     ]);
   }
+}
+
+// ------------------------------------------------------------------ Plan & usage
+
+/// Placeholder home for Dev 2's Plan & usage screen (PLAN.md 2.4): today's usage, and the billing entry while
+/// billing is on. Dev 2 replaces the body.
+// ignore: unused_element
+class _PlanPage extends StatelessWidget {
+  const _PlanPage();
+
+  @override
+  Widget build(BuildContext context) => const _Page('Plan & usage', [
+        _Group([TodayUsage()]),
+        BillingSettingsEntry(),
+      ]);
 }
 
 // ------------------------------------------------------------------ Language
@@ -522,64 +545,164 @@ class _NotificationsPage extends StatelessWidget {
           onChanged: state.setNotifyWhenDone,
         ),
       ]),
-      // The center has its own listener: its toggles change without an AppState notify.
-      ListenableBuilder(
-        listenable: NotifCenter.I,
-        builder: (context, _) {
-          final c = NotifCenter.I;
-          return Column(children: [
-            _Group(_froms
-                .map((f) => SwitchListTile(
-                      title: Text(f.$2),
-                      subtitle: Text(f.$3, style: TextStyle(color: p.muted)),
-                      value: switch (f.$1) {
-                        NotifFrom.agent => c.allowAgent,
-                        NotifFrom.bot => c.allowBots,
-                        NotifFrom.team => c.allowTeams,
-                        _ => true,
-                      },
-                      onChanged: (v) => c.setAllow(f.$1, v),
-                    ))
-                .toList()),
-            _Group([
-              SwitchListTile(
-                title: const Text('Quiet hours'),
-                subtitle: Text('Results wait instead of ringing at night. Something that needs you still comes through.',
-                    style: TextStyle(color: p.muted)),
-                value: c.quietOn,
-                onChanged: (v) => c.setQuietOn(v),
+      const _Group([_NotifHealth()]),
+    ]);
+  }
+}
+
+/// Shows whether Android itself allows Telesia's notifications (it decides whether any "done" notice is seen at
+/// all), lets the owner ask again, and sends a test so a silent phone can be checked.
+class _NotifHealth extends StatefulWidget {
+  const _NotifHealth();
+  @override
+  State<_NotifHealth> createState() => _NotifHealthState();
+}
+
+class _NotifHealthState extends State<_NotifHealth> {
+  PermissionStatus? _st;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final s = await Permission.notification.status;
+      if (mounted) setState(() => _st = s);
+    } catch (_) {}
+  }
+
+  Future<PermissionStatus> _ask() async {
+    var s = _st ?? await Permission.notification.status;
+    if (!s.isGranted && !s.isPermanentlyDenied) s = await Permission.notification.request();
+    if (mounted) setState(() => _st = s);
+    return s;
+  }
+
+  Future<void> _test() async {
+    final s = await _ask();
+    if (!mounted) return;
+    if (!s.isGranted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Notifications are off for Telesia. Turn them on in your phone settings.')));
+      if (s.isPermanentlyDenied) await openAppSettings();
+      return;
+    }
+    await SystemBridge.I.notifyFrom(
+        id: 999001,
+        channel: NotifChannels.agent,
+        title: 'Telesia',
+        body: 'This is a test notification. Task notices will look like this.',
+        payload: '',
+        initial: '',
+        color: NotifFace.agentAccent);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sent a test notification.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _st;
+    final on = s?.isGranted ?? false;
+    final muted = Palette.of(context).muted;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      ListTile(
+        title: const Text('Android notifications'),
+        subtitle: Text(s == null ? 'Checking...' : (on ? 'On' : 'Off - Telesia cannot show any notice while this is off')),
+        trailing: on
+            ? null
+            : TextButton(
+                onPressed: () async {
+                  final r = await _ask();
+                  if (!r.isGranted && r.isPermanentlyDenied) await openAppSettings();
+                },
+                child: const Text('Allow'),
               ),
-              if (c.quietOn) ...[
-                ListTile(
-                  title: const Text('From'),
-                  trailing: Text(_hmQuiet(c.quietStart), style: TextStyle(color: p.muted)),
-                  onTap: () => _pickTime(context, c, start: true),
-                ),
-                ListTile(
-                  title: const Text('Until'),
-                  trailing: Text(_hmQuiet(c.quietEnd), style: TextStyle(color: p.muted)),
-                  onTap: () => _pickTime(context, c, start: false),
-                ),
-              ],
-            ]),
-            if (c.history.isNotEmpty)
-              _Group([
-                for (final n in c.history.take(8))
-                  ListTile(
-                    leading: n.muted ? Icon(Icons.notifications_paused_rounded, color: p.muted, size: 20) : null,
-                    title: Text(n.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text('${_when(n.at, now: DateTime.now())} · ${n.body}',
-                        maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.muted)),
-                    onTap: n.payload.isEmpty ? null : () => SystemBridge.I.onNotificationTap?.call(n.payload),
-                  ),
-                ListTile(
-                  title: Text(tr('Clear the list'), style: TextStyle(color: p.muted)),
-                  onTap: () => c.clearHistory(),
-                ),
-              ], title: 'Recent'),
-          ]);
-        },
       ),
+      ListTile(
+        title: const Text('Send a test notification'),
+        subtitle: const Text('Checks that notices reach your phone'),
+        trailing: Icon(Icons.notifications_active_outlined, color: muted),
+        onTap: _test,
+      ),
+    ]);
+  }
+}
+
+/// The opencode engine: which version Telesia runs, and how it is updated. The engine is a native binary that only
+/// runs from inside the Telesia APK (Android runs no code from app data), so a newer engine arrives with a Telesia
+/// update; this page checks what is out and points the owner at that update.
+class _EnginePage extends StatefulWidget {
+  const _EnginePage();
+  @override
+  State<_EnginePage> createState() => _EnginePageState();
+}
+
+class _EnginePageState extends State<_EnginePage> {
+  String? _latest;
+  bool _checking = false;
+  bool _failed = false;
+
+  Future<void> _check() async {
+    setState(() {
+      _checking = true;
+      _failed = false;
+    });
+    final v = await OcEngine.latest();
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      _failed = v == null;
+      if (v != null) _latest = v;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Palette.of(context).muted;
+    final newer = _latest != null && OcEngine.newer(_latest!, OcEngine.version);
+    final sub = _checking
+        ? 'Checking...'
+        : _failed
+            ? 'Could not check. Try again.'
+            : _latest == null
+                ? 'See if a newer engine is out'
+                : newer
+                    ? 'opencode $_latest is out'
+                    : 'You have the newest engine';
+    return _Page('Engine', [
+      _Group([
+        ListTile(
+          title: const Text('opencode engine'),
+          subtitle: Text('Version ${OcEngine.version} (built into Telesia)'),
+        ),
+        ListTile(
+          title: const Text('Check for updates'),
+          subtitle: Text(sub),
+          trailing: _checking
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : Icon(Icons.refresh_rounded, color: muted),
+          onTap: _checking ? null : _check,
+        ),
+      ]),
+      if (newer)
+        _Group([
+          ListTile(
+            title: const Text('Update Telesia'),
+            subtitle: const Text('The engine ships inside Telesia, so the newest app carries the newest engine.'),
+            trailing: Icon(Icons.system_update_alt_rounded, color: muted),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AppUpdateScreen())),
+          ),
+          ListTile(
+            title: const Text('What is new in opencode'),
+            subtitle: Text('opencode $_latest release notes'),
+            trailing: Icon(Icons.open_in_new_rounded, color: muted),
+            onTap: () => launchUrl(Uri.parse('https://github.com/anomalyco/opencode/releases/tag/v$_latest'), mode: LaunchMode.externalApplication),
+          ),
+        ]),
     ]);
   }
 

@@ -8,6 +8,7 @@ import 'services/choices.dart';
 import 'agent/run_journal.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 import 'package:uuid/uuid.dart';
 
@@ -102,6 +103,17 @@ import 'services/telegram_bridge.dart';
 import 'services/doc_maker.dart';
 import 'services/life_tools.dart';
 import 'services/offices.dart';
+import 'services/cases.dart';
+import 'services/case_abilities.dart';
+import 'services/case_ability_defaults.dart';
+import 'services/case_notify.dart';
+import 'services/case_engine.dart';
+import 'services/case_jobs.dart';
+import 'services/case_tools.dart';
+import 'services/digital_human/bot_minds.dart';
+import 'services/bot_assign.dart';
+import 'services/bot_admin.dart';
+import 'services/model_bridge.dart';
 import 'services/missions.dart';
 import 'services/bot_status.dart';
 import 'services/bot_manner.dart';
@@ -132,6 +144,7 @@ import 'services/thinking_level.dart';
 part 'state/agent_runner.dart';
 part 'state/agent_stream.dart';
 part 'state/bots_controller.dart';
+part 'state/cases_controller.dart';
 part 'state/missions_controller.dart';
 part 'state/chat_controller.dart';
 part 'state/connectors.dart';
@@ -1188,6 +1201,8 @@ class AgentRun {
   final DateTime started = DateTime.now();
   /// What the user said while this task was working; read at the next step.
   final List<String> inbox = [];
+  /// Ids of user messages already steered into the running turn (the follow-up chain skips them).
+  final Set<String> steered = {};
   /// True while waiting on the model (false while a tool runs).
   bool inModel = false;
   /// A quick reply already answered the user's newest message; the task only has to act on it.

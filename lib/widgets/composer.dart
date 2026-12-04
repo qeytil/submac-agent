@@ -15,8 +15,10 @@ import '../app_state.dart';
 import '../services/browser_agent.dart';
 import '../services/browser_jobs.dart';
 import '../services/bots.dart';
+import '../services/cases.dart';
 import '../services/byok.dart';
 import 'browser_card.dart';
+import 'case_pills.dart';
 import '../models.dart';
 import '../screens/live_screen.dart';
 import '../services/attach_limits.dart';
@@ -659,16 +661,19 @@ class _ComposerState extends State<Composer> {
               // its own permission and model in its profile, not under this composer (owner 2026-11-10).
               if (!needsModel && Bots.I.byConv(state.currentId) == null)
                 Padding(
-                  padding: const EdgeInsetsDirectional.only(top: Space.x1, start: Space.x1),
-                  child: Wrap(
-                    spacing: Space.x1,
-                    runSpacing: Space.x1,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: const [
-                      ModelPill(),
-                      ThinkingPill(),
-                      PermissionPill(),
-                    ],
+                  padding: const EdgeInsetsDirectional.only(top: Space.x2),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Wrap(spacing: Space.x2, runSpacing: Space.x1, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      const ModelPill(),
+                      const ThinkingPill(),
+                      const PermissionPill(),
+                      // In a case's chat: how we work this case and what the detective may use (§8).
+                      if (Cases.I.byConv(state.currentId) != null) ...[
+                        const ModePill(),
+                        const AbilitiesPill(),
+                      ],
+                    ]),
                   ),
                 ),
             ],

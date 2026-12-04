@@ -43,6 +43,10 @@ extension AppStateAgentRunner on AppState {
   /// The lead of a team job hands parts to members with team_assign: its handler, by the lead's route key.
   static final Map<String, Future<String> Function(String member, String ask)> _teamAssign = {};
 
+  /// Continuations of a chat whose run hit its step limit, by conversation: bounded, so a task that never
+  /// finishes stops continuing instead of waking for ever.
+  static final Map<String, int> _contRuns = {};
+
   /// Telesia's tools offered to opencode through Telesia's MCP server. Layer 1 (owner, 2026-11-02): memory and the
   /// everyday helpers; the browser, the phone and Live come in the next layers. Each call runs through Telesia's own
   /// gate, so a risky one shows Telesia's approval card first.
@@ -54,7 +58,8 @@ extension AppStateAgentRunner on AppState {
         // Layer 2 and 3 (owner, 2026-11-03): the browser agent for websites, and control of the phone and its apps.
         // Behind "Let it take action", as in the old chat.
         if (agentEnabled) ...[
-          ...BrowserJobs.definitions,
+          // opencode drives the in-app browser directly (owner 2026-11): it owns browser use.
+          ...BrowserAgent.definitions,
           for (final d in SystemTools.definitions())
             if ((d['function'] as Map)['name'] != 'app_settings') d,
           ...PhoneTools.definitions,
@@ -64,6 +69,10 @@ extension AppStateAgentRunner on AppState {
         AppState.sitesTool,
         ...DocTools.definitions,
         ...DocMaker.definitions,
+        ...CaseTools.definitions,
+        ...BotAssign.definitions,
+        ...BotAdmin.definitions,
+        ...ModelBridge.definitions,
         ...MediaCoder.definitions,
         // Always findable (owner 2026-11-04, visuals): with no picture model on the server it says so and names the
         // ways that work (an .svg/.html file, code_media, the user's own model).
@@ -295,6 +304,8 @@ extension AppStateAgentRunner on AppState {
 
       void sync() {
         for (final p in turn.parts.values) {
+          // A subagent's words are not the reply: only its steps fold in (the parent `task` step carries its answer).
+          if (p.child != null && p.kind != 'tool') continue;
           if (p.kind == 'text' || p.kind == 'reasoning') {
             // The rest of a reply that was cut and continued (owner 2026-11-06): it goes on in the cut reply's row.
             if (p.kind == 'text' && p.continues != null) {
@@ -339,7 +350,9 @@ extension AppStateAgentRunner on AppState {
               shown[p.id] = m;
               list.add(m);
               run.wrote.add(m.id);
-              run.trail.add(RunStep(p.title ?? stepLabel(tool, input)));
+              final who = turn.childName(p);
+              final what = p.title ?? stepLabel(tool, input);
+              run.trail.add(RunStep(who.isEmpty ? what : '$who: $what'));
             } else {
               m.toolCalls = [ToolCall(id: p.callId, name: tool, arguments: jsonEncode(input))];
             }
@@ -357,12 +370,17 @@ extension AppStateAgentRunner on AppState {
             }
           }
         }
-        // The live line: what opencode is doing now.
-        final last = turn.parts.values.isEmpty ? null : turn.parts.values.last;
+        // The live line: what opencode is doing now (a subagent's step counts as doing).
+        OcPart? last;
+        for (final p in turn.parts.values) {
+          if (p.child == null || p.kind == 'tool') last = p;
+        }
         if (turn.retry != null && turn.retry!.isNotEmpty) {
           run.show(RunPhase.retrying, turn.retry!);
         } else if (last != null && last.kind == 'tool' && !last.finished) {
-          run.show(RunPhase.tool, last.title ?? stepLabel(last.tool.replaceFirst('telesia_', ''), last.input));
+          final who = turn.childName(last);
+          final what = last.title ?? stepLabel(last.tool.replaceFirst('telesia_', ''), last.input);
+          run.show(RunPhase.tool, who.isEmpty ? what : '$who: $what');
         } else if (turn.reasoning) {
           run.show(RunPhase.thinking, RunStatus.thinking);
         } else if (last != null && last.kind == 'text') {
@@ -418,7 +436,7 @@ extension AppStateAgentRunner on AppState {
       try {
         run.show(RunPhase.waiting, RunStatus.waiting);
         _notify();
-        final layer = TelesiaStyle.identity;
+        final layer = [TelesiaStyle.identity, Cases.I.promptFor(convId)].where((s) => s.trim().isNotEmpty).join('\n\n');
         // The window is nearly full: fold the older part first, so the user never has to start a new chat
         // (owner 2026-11-10). opencode compacts by itself too; this is the early, visible one.
         await _ocCompactIfFull(convId: convId, run: run, session: session, list: list, model: laneModel);
@@ -442,6 +460,22 @@ extension AppStateAgentRunner on AppState {
               if (await oc.recover(turn, since: began)) {
                 sync();
                 if (!done.isCompleted) done.complete();
+              }
+            }
+            // A message the owner sends while this turn works steers it: opencode queues it and the reply
+            // carries on with it (owner 2026-11). Without this it only ran as a whole separate turn afterwards.
+            if (run.inbox.isNotEmpty) {
+              final queued = List<String>.of(run.inbox);
+              run.inbox.clear();
+              var sentQ = false;
+              for (final q in queued) {
+                if (q.trim().isEmpty) continue;
+                await oc.prompt(session, [{'type': 'text', 'text': q}], system: layer, model: laneModel);
+                sentQ = true;
+              }
+              if (sentQ) {
+                done = Completer<void>();
+                seen = DateTime.now();
               }
             }
           }
@@ -532,9 +566,11 @@ extension AppStateAgentRunner on AppState {
       if (!run.cancelled && !blockedByAllowance) unawaited(PendingTurns.I.drain());
     }
     // A message the user sent while this turn ran gets its own turn now.
-    if (!run.cancelled && sentId != null && chain < 3) {
+    if (!run.cancelled && sentId != null && chain < 12) {
       final newest = list.lastWhere((m) => m.role == 'user', orElse: () => list.first);
-      if (newest.role == 'user' && newest.id != sentId) unawaited(_runAgent(convId, chain: chain + 1));
+      if (newest.role == 'user' && newest.id != sentId && !run.steered.contains(newest.id)) {
+        unawaited(_runAgent(convId, chain: chain + 1));
+      }
     }
   }
 
@@ -569,12 +605,19 @@ extension AppStateAgentRunner on AppState {
     await ensureMcpTools().catchError((Object _) {});
     final tools = AppState._capTools(_mcpTools(convId)) ?? const <Map<String, dynamic>>[];
     final brief = Bots.I.agentBriefOf(b);
+    // Digital human: this turn is the bot living a moment — mark it and keep the owner's message in its memory.
+    BotMinds.I.spoke(b.id, name: b.name, role: b.role);
+    if (ownerSaid != null && ownerSaid.content.trim().isNotEmpty) {
+      BotMinds.I.remember(b.id, ownerSaid.content.trim(), type: 'message', topic: 'chat');
+    }
+    unawaited(BotMinds.I.save(b.id));
     // A compacted chat keeps its summary plus the messages after the cut.
     final cut = _compactCut(list);
     final system = cut == null ? brief : '$brief\n\n# Earlier in this conversation\n${cut.$1}';
     final history = _botHistory(cut?.$2 ?? list);
     final engine = BotAgentEngine(
       config: cfg,
+      mustAct: bg,
       cancelled: () => run.cancelled,
       // Background work stops at the bot's own allowance (or its mission's). A bot on its own key is not billed by
       // Telesia, so that allowance never cuts its own-model work (owner 2026-11-07: it must not fight BYOK).
@@ -646,7 +689,11 @@ extension AppStateAgentRunner on AppState {
       },
     );
     final result = await engine.run(system: system, history: history, tools: tools);
-    if (result.stopped == 'stopped') {
+    if (result.stopped == 'steps' || result.stopped == 'continues') {
+      // It hit the step cap (or kept being cut): it used to end right there, silently, and the long task just
+      // stopped. Now the task books its own handoff: the next run picks up where this one left off.
+      await _continueTask(convId, b, run, list, result.stopped);
+    } else if (result.stopped == 'stopped') {
       final note = ChatMessage(
         id: _uuid.v4(),
         role: 'assistant',
@@ -655,7 +702,43 @@ extension AppStateAgentRunner on AppState {
       list.add(note);
       run.wrote.add(note.id);
       await _save(convId, note);
+    } else {
+      // Finished on its own: the next task starts its own continuation count.
+      _contRuns.remove(convId);
     }
+  }
+
+  /// A run stopped at its step limit (or kept being cut): say so in the chat and arrange the next run, so a long
+  /// task continues instead of stopping mid-flight. A mission continues by itself within minutes (its plan and
+  /// log are on disk); a plain chat task gets one follow-up wake, a few at most per task.
+  Future<void> _continueTask(String convId, Bot b, AgentRun run, List<ChatMessage> list, String why) async {
+    final m = Missions.I.liveOf('bot', b.id);
+    if (m != null && m.on && !m.finished) {
+      m.add('schedule', 'This run hit the step limit; continuing shortly from where it stopped.', who: b.name);
+      await Missions.I.setNext(m, DateTime.now().add(const Duration(minutes: 2)), 'continuing after the step limit', by: 'app');
+      await Missions.I.save(m);
+      return;
+    }
+    final note = ChatMessage(
+      id: _uuid.v4(),
+      role: 'assistant',
+      error: why == 'continues'
+          ? 'My reply hit its length limit. I will go on from where it stopped.'
+          : 'I hit the step limit for this run. I will pick this task up where I left off.',
+    )..animateIn = true;
+    list.add(note);
+    run.wrote.add(note.id);
+    await _save(convId, note);
+    _notify();
+    final n = (_contRuns[convId] ?? 0) + 1;
+    _contRuns[convId] = n;
+    if (n > 3) return;
+    const next = 'Continue the task you were working on in this chat: read your own last messages, then go on from the exact point you stopped. Do not restart it from the beginning.';
+    if (Bots.hasPendingFollowup(b, next, 'work')) return;
+    b.followups.add(BotFollowup('f${DateTime.now().millisecondsSinceEpoch % 1000000}',
+        DateTime.now().add(const Duration(minutes: 3)), next, 'work', local: true));
+    await Bots.I.save();
+    await Bots.I.arm(b);
   }
 
   /// The conversation as model messages (OpenAI shape) for a bot turn: the user's lines, the bot's replies, and the
@@ -975,7 +1058,8 @@ extension AppStateAgentRunner on AppState {
     // Answering the owner in the team chat is the owner's own conversation; the rest is office work on the bots'
     // share (the same lane opencode's office provider billed to).
     final source = background ? UsageSource.office : UsageSource.agent;
-    final until = DateTime.now().add(const Duration(minutes: 30));
+    // Long work (a build, a research pass) needs room: an hour, and a mission's own 90-minute window bounds it.
+    final until = DateTime.now().add(const Duration(minutes: 60));
     var over = false;
     var timedOut = false;
     // The turn is over: the owner stopped the team, or it ran out of time. Also the predicate a browser or media job
@@ -1009,6 +1093,7 @@ extension AppStateAgentRunner on AppState {
       final tools = AppState._capTools(_mcpTools(key)) ?? const <Map<String, dynamic>>[];
       final engine = BotAgentEngine(
         config: cfg,
+        mustAct: true,
         cancelled: dead,
         // Nobody is watching: the bot's own allowance (and its team mission's) stops office work between steps. A
         // bot on its own key is not billed by Telesia, so that allowance never cuts its own-model work.
@@ -1065,7 +1150,7 @@ extension AppStateAgentRunner on AppState {
         final result = await engine.run(system: system, history: [
           {'role': 'user', 'content': task},
         ], tools: tools);
-        if (timedOut) throw OpenCodeError('${b.name} ran out of time (30 min).');
+        if (timedOut) throw OpenCodeError('${b.name} ran out of time (60 min).');
         if (result.stopped == 'cancelled' || (stopped?.call() ?? false)) return '';
         if (result.stopped == 'stopped') {
           // Stopped mid-turn by the bot's own daily budget: it keeps what it wrote, and the team chat says why.
@@ -1080,6 +1165,7 @@ extension AppStateAgentRunner on AppState {
         // Still cut after every continuation: the team chat says so instead of the part looking finished.
         var answer = result.reply;
         if (lastCut && answer.isNotEmpty) answer = '$answer\n\n_(${ReplyContinuation.cutNote})_';
+        if (result.stopped == 'steps' && answer.isNotEmpty) answer = '$answer\n\n_(Stopped at this run step limit: the next run continues from here.)_';
         return TurnVisuals.attach(answer.trim(), made);
       } catch (e) {
         // A BYOK key refused or out of quota: the provider's next key takes over for the next turn.
@@ -1144,28 +1230,61 @@ extension AppStateAgentRunner on AppState {
 
   /// The user's message as opencode parts: its words, then each attachment (a file on the phone as a file part, a
   /// text pulled from a PDF as text).
+  /// How much of a text file is put in the message itself; a longer one stays in the workspace for the agent's tools.
+  static const int _attachTextCap = 256 * 1024;
+
   Future<List<Map<String, dynamic>>> _partsFor(ChatMessage m) async {
     final ws = await AgentTools.workspaceDir();
     final parts = <Map<String, dynamic>>[];
     if (m.content.trim().isNotEmpty) parts.add({'type': 'text', 'text': m.content});
     for (final a in m.attachments) {
       final local = a.localPath;
-      if (local != null && local.isNotEmpty) {
-        final abs = local.startsWith('/') ? local : '$ws/$local';
-        parts.add({'type': 'file', 'mime': a.mime, 'filename': a.name, 'url': Uri.file(abs).toString()});
-      } else if (a.bytes != null) {
-        parts.add({
-          'type': 'file',
-          'mime': a.mime,
-          'filename': a.name,
-          'url': 'data:${a.mime};base64,${base64Encode(a.bytes!)}',
-        });
-      } else if (a.extractedText != null) {
+      final abs = (local != null && local.isNotEmpty) ? (local.startsWith('/') ? local : '$ws/$local') : null;
+      // Only pictures and PDFs go to the model as a file part. The model providers refuse any other media type, and the
+      // whole message failed to send (owner 2026-11-24: a zip or a .md showed an error). Text is carried as words;
+      // any other file is named with the workspace path its tools can open.
+      final asFile = (a.mime.startsWith('image/') || a.mime == 'application/pdf') && (abs != null || a.bytes != null);
+      if (asFile) {
+        parts.add(abs != null
+            ? {'type': 'file', 'mime': a.mime, 'filename': a.name, 'url': Uri.file(abs).toString()}
+            : {'type': 'file', 'mime': a.mime, 'filename': a.name, 'url': 'data:${a.mime};base64,${base64Encode(a.bytes!)}'});
+        continue;
+      }
+      if (a.extractedText != null && a.extractedText!.trim().isNotEmpty) {
         parts.add({'type': 'text', 'text': '${a.name}:\n${a.extractedText}'});
+        continue;
+      }
+      final text = await _fileText(a, abs);
+      if (text != null && text.trim().isNotEmpty) {
+        parts.add({'type': 'text', 'text': '${a.name}:\n$text'});
+      } else {
+        final kb = ((a.bytes?.length ?? 0) / 1024).round();
+        final where = abs == null ? 'saved on the phone' : 'saved in the workspace at $abs';
+        parts.add({
+          'type': 'text',
+          'text': 'The user attached ${a.name} (${a.mime}${kb > 0 ? ', $kb KB' : ''}), $where. Open it with your tools.'
+        });
       }
     }
     if (parts.isEmpty) parts.add({'type': 'text', 'text': m.content});
     return parts;
+  }
+
+  /// The words of a small text file (a .md, .csv, source code, ...), or null when it is binary or too big to carry.
+  Future<String?> _fileText(Attachment a, String? abs) async {
+    if (!a.isText) return null;
+    try {
+      if (a.bytes != null) {
+        if (a.bytes!.length > _attachTextCap) return null;
+        return utf8.decode(a.bytes!, allowMalformed: true);
+      }
+      if (abs != null) {
+        final f = File(abs);
+        if (!f.existsSync() || f.lengthSync() > _attachTextCap) return null;
+        return await f.readAsString();
+      }
+    } catch (_) {}
+    return null;
   }
 
   /// A run ended: what the old runner's end-of-task step did for background work (it went with the old runner on
@@ -1177,6 +1296,13 @@ extension AppStateAgentRunner on AppState {
     final scheduled = _scheduledConvs.remove(convId);
     final fromNote = _notifReplyConvs.remove(convId);
     _notifyConvs.remove(convId);
+    // A task the agent handed to a bot reports back in the chat that asked (BotAssign): "<Bot> finished: ...".
+    final assignedBotId = Bots.I.byConv(convId)?.id;
+    final assigned = assignedBotId == null ? null : BotAssign.back.remove(assignedBotId);
+    if (assigned != null && !run.cancelled) {
+      final botReply = OcRunEnd.replyOf(list, run.wrote).trim();
+      unawaited(_sayIn(assigned.owner, '${assigned.name} finished: ${botReply.isEmpty ? 'done.' : botReply}'));
+    }
     // The owner is away and waits on this: Telesia's own scheduled task, or an answer to a notification reply. It ends
     // with its own notification: who it is from and a short summary of the result (owner 2026-11-05).
     try {

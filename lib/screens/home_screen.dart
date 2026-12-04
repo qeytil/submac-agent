@@ -11,6 +11,7 @@ import '../services/hire_links.dart';
 import 'offices_screen.dart';
 import 'approvals_screen.dart';
 import '../services/offices.dart';
+import '../services/cases.dart';
 import '../app_state.dart';
 import '../models.dart';
 import '../services/phone_tools.dart';
@@ -39,6 +40,7 @@ import '../widgets/chat/activity_panel.dart';
 import '../widgets/chat/edge_fade.dart';
 import '../widgets/chat/entrance.dart';
 import '../widgets/chat/typing_text.dart';
+import 'case_screen.dart' show CaseScreen;
 import 'inbox_screen.dart';
 import 'live_screen.dart';
 import '../services/inbox.dart';
@@ -110,6 +112,12 @@ class _HomeScreenState extends State<HomeScreen> {
       // CB-16: a bot's notification opens the Bots workspace on that bot (what you see is where you type).
       final b = Bots.I.byId(r.substring(8));
       if (b != null) unawaited(openBotChat(context, b));
+    } else if (r.startsWith('case/')) {
+      // An Investigation milestone opens the case room (docs/investigation.md §20).
+      final id = r.substring(5);
+      if (Cases.I.byId(id) != null) {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => CaseScreen(caseId: id)));
+      }
     }
   }
 
@@ -749,10 +757,19 @@ class _ChatListState extends State<ChatList> {
     };
     // Messages Telesia wrote to wake a bot never show; a compact note is a quiet landmark, not a bubble, so it
     // stays in the turn here and shows inside the turn's activity (owner 2026-11-10).
-    final visible = all
+    var visible = all
         .where((m) =>
             (m.role == 'user' && !m.content.startsWith(botWakeMark)) || m.role == 'assistant' || AppState.isCompactMark(m))
         .toList();
+    // Never show the same file message twice (a repeated send used to show the same photo as a second bubble).
+    {
+      final seenFiles = <String>{};
+      visible = visible.where((m) {
+        if (m.role != 'user' || m.attachments.isEmpty) return true;
+        final sig = '${m.content}|${m.attachments.map((a) => a.name).join(',')}';
+        return seenFiles.add(sig);
+      }).toList();
+    }
     // Neighbours for the action row (system notes never show).
     ChatMessage? near(int i, int dir) {
       for (var k = i + dir; k >= 0 && k < visible.length; k += dir) {
@@ -974,6 +991,14 @@ class _ChatListState extends State<ChatList> {
                     : visible[k].role == 'user'
                         ? UserMessageView(key: ValueKey(visible[k].id), message: visible[k])
                         : assistant(k, inTurn: true),
+              ),
+            // Only a message handed to a task that is already working is "queued": a normal send starts the run
+            // itself, so it must not claim it is waiting behind one (owner 2026-11-25: misleading text).
+            if (turn.isNotEmpty && turn.last.role == 'user' && working.any((r) => r.steered.contains(turn.last.id)))
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: Lux.gutter, bottom: Space.x1),
+                child: Text(tr('Queued · it will read this next'),
+                    textAlign: TextAlign.end, style: AppText.microStyle.copyWith(color: Palette.of(context).muted)),
               ),
           ],
         ),

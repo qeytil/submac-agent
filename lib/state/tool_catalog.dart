@@ -13,6 +13,10 @@ extension AppStateToolCatalog on AppState {
         ...BizTools.definitions,
         ...HealthTools.definitions,
         ...CodeTools.definitions,
+        ...CaseTools.definitions,
+        ...BotAssign.definitions,
+        ...BotAdmin.definitions,
+        ...ModelBridge.definitions,
         // Core loop v3: the agent's own tools (tool_make) and the door to make more.
         ...ForgedTools.definitions,
         ...ForgedTools.userDefinitions(),
@@ -30,8 +34,8 @@ extension AppStateToolCatalog on AppState {
         if (memoryEnabled) ...MemoryStore.definitions,
         SystemTools.settingsTool,
         if (agentEnabled) ...[
-          // The browser is driven by its own subagent; the chat agent manages it. Early, so caps never drop it.
-          ...BrowserJobs.definitions,
+          // opencode drives the in-app browser directly (owner 2026-11): it owns browser use. Early, so caps never drop it.
+          ...BrowserAgent.definitions,
           for (final d in SystemTools.definitions())
             if ((d['function'] as Map)['name'] != 'app_settings') d,
           ...AgentTools.definitions,
