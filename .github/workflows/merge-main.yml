@@ -22,24 +22,29 @@ jobs:
           git config user.name "Telesia (merge)"
           git config user.email "qeytilhassanahmed@gmail.com"
           git fetch --all --tags -q
-          git merge --no-edit origin/investigation/phase-1 > /tmp/m.log 2>&1
+          git merge --no-commit --no-ff origin/investigation/phase-1 > /tmp/m.log 2>&1
           rc=$?
           if [ $rc -ne 0 ]; then
             git merge --abort
-            git merge -X theirs --no-edit origin/investigation/phase-1 > /tmp/m2.log 2>&1
+            git merge --no-commit --no-ff -X theirs origin/investigation/phase-1 > /tmp/m2.log 2>&1
             rc=$?
-            if [ $rc -ne 0 ]; then
-              # remaining conflicts are modify/delete; phase-1's content is already in the
-              # working tree, so staging resolves them in favour of phase-1.
-              git diff --name-only --diff-filter=U > /tmp/conf.txt
-              cat /tmp/conf.txt
-              git add -A
-              git commit --no-edit >> /tmp/m2.log 2>&1
-              rc=$?
-            fi
           fi
           if [ $rc -ne 0 ]; then
-            echo "::error title=merge failed::$(tail -25 /tmp/m2.log | tr '\n' '|')"
+            # remaining conflicts are modify/delete; the live branch's content is already in
+            # the working tree, so staging resolves them in favour of the live branch.
+            git diff --name-only --diff-filter=U > /tmp/conf.txt
+            cat /tmp/conf.txt
+            git add -A
+          fi
+          # GITHUB_TOKEN cannot create or update workflow files, so keep main's workflow set.
+          git rm -r -q --cached .github/workflows
+          git checkout HEAD -- .github/workflows
+          git clean -fdq .github/workflows
+          git add -A .github/workflows
+          git commit --no-edit > /tmp/c.log 2>&1
+          rc=$?
+          if [ $rc -ne 0 ]; then
+            echo "::error title=merge commit failed::$(tail -20 /tmp/c.log | tr '\n' '|')"
             exit 1
           fi
           echo "VERSION=$(awk '/^version:/{print $2}' pubspec.yaml)"
