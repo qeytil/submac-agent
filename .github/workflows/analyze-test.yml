@@ -63,7 +63,7 @@ jobs:
               echo "## Test failures (${{ github.sha }})"
               echo
               echo '```'
-              grep -nE ' -[0-9]+:|\[E\]|EXCEPTION|Some tests failed|[0-9]+ tests? (passed|failed)' test.txt | head -60
+              grep -nE '❌|✗|[Ff]ail|Expected|Actual|EXCEPTION|tests passed' test.txt | head -80
               echo '```'
             } > tbody.md
             gh issue comment 44 --body-file tbody.md || true
