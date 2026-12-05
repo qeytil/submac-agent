@@ -110,7 +110,7 @@ class ErrorCopy {
     'en': {
       'limit': ('That\'s it for today', 'You\'ve used today\'s allowance. It refreshes tomorrow.'),
       'busy_tap': ('Telesia is busy', 'Tap to try again.'),
-      'auth': ('Please sign in again', 'Your session ended. Log out and back in from Settings, then try again.'),
+      'auth': ('A model key was refused', 'Check the key for this model in Settings → Models, then try again.'),
       'blocked': ('Your account needs attention', 'Please contact Telesia support at telesia.site.'),
       'paused': ('Telesia is taking a short break', 'Please try again in a few minutes.'),
       'too_long': ('This chat got too long', 'Start a new chat; I\'ll keep what matters in memory.'),
@@ -125,7 +125,7 @@ class ErrorCopy {
     'so': {
       'limit': ('Maanta intaas ayay ahayd', 'Waad isticmaashay qoondada maanta. Berri ayay cusboonaanaysaa.'),
       'busy_tap': ('Telesia waa mashquul', 'Taabo si aad mar kale isugu dayto.'),
-      'auth': ('Fadlan mar kale gal', 'Fadhigaagii wuu dhammaaday. Ka bax oo dib u gal Dejinta, kadib mar kale isku day.'),
+      'auth': ('Furaha model-ka waa la diiday', 'Hubi furaha model-kan Dejinta → Moodoollada, kadib mar kale isku day.'),
       'blocked': ('Akoonkaagu wuxuu u baahan yahay fiiro', 'Fadlan la xiriir taageerada Telesia ee telesia.site.'),
       'paused': ('Telesia waxay qaadanaysaa nasasho gaaban', 'Fadlan mar kale isku day dhowr daqiiqo kadib.'),
       'too_long': ('Sheekadani aad bay u dheeraatay', 'Bilow sheeko cusub; waxa muhiimka ah xusuusta ayaan ku hayn doonaa.'),
@@ -140,7 +140,7 @@ class ErrorCopy {
     'ar': {
       'limit': ('هذا كل شيء لليوم', 'استخدمت حصة اليوم. ستتجدد غدًا.'),
       'busy_tap': ('Telesia مشغول', 'انقر للمحاولة مرة أخرى.'),
-      'auth': ('يُرجى تسجيل الدخول مرة أخرى', 'انتهت جلستك. سجّل الخروج ثم الدخول من الإعدادات، ثم حاول مرة أخرى.'),
+      'auth': ('تم رفض مفتاح النموذج', 'تحقّق من مفتاح هذا النموذج في الإعدادات ← النماذج، ثم حاول مرة أخرى.'),
       'blocked': ('حسابك يحتاج إلى مراجعة', 'يُرجى التواصل مع دعم Telesia عبر telesia.site.'),
       'paused': ('Telesia في استراحة قصيرة', 'يُرجى المحاولة مرة أخرى بعد بضع دقائق.'),
       'too_long': ('أصبحت هذه المحادثة طويلة جدًا', 'ابدأ محادثة جديدة؛ سأحتفظ بما يهم في الذاكرة.'),

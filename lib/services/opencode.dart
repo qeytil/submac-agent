@@ -229,10 +229,15 @@ class OpenCodeEngine {
         headers: {..._auth, 'content-type': 'application/json'}, body: jsonEncode({'answers': answers}));
   }
 
-  /// The proxy adds the user's access token to every model call; refreshed before each prompt.
+  /// Refreshes the token the proxy adds to hosted model calls, just before each prompt. There is no sign-in gate: a
+  /// build with no account (an open-source/BYOK build) has an empty token, and the engine runs on the user's own keys.
+  /// The native call still runs every turn so the foreground service is reasserted (see OcChannel.kt `ocToken`).
   Future<void> _pushToken() async {
     final t = await Cloud.token();
-    await _ch.invokeMethod('ocToken', {'baseUrl': '${AppConfig.supabaseUrl}/functions/v1/ai-chat', 'token': t});
+    await _ch.invokeMethod('ocToken', {
+      if (t.isNotEmpty) 'baseUrl': '${AppConfig.supabaseUrl}/functions/v1/ai-chat',
+      'token': t,
+    });
   }
 
   Future<void> _listen() async {

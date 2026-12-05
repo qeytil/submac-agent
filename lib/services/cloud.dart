@@ -1,22 +1,14 @@
-import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
-import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../config.dart';
 import '../models.dart';
-import 'context_window.dart';
-import 'somali.dart';
-import 'events.dart';
-import 'billing/billing_models.dart';
-import 'billing/billing_service.dart';
 import 'house_rules.dart';
-import 'usage_accounting.dart';
 
 /// Where today's allowance stands, in plain terms for the UI.
+///
+/// This open-source build has no Telesia Cloud, so the allowance is always full and nothing is ever sent anywhere.
+/// The type and its members stay because the screens show the same card.
 class CloudUsage {
   /// 0..1 of today's allowance used.
   final double ratio;
@@ -47,6 +39,8 @@ class CloudUsage {
 }
 
 /// Today's call minutes (Live voice has its own daily limit, apart from the allowance). Resets at midnight UTC.
+///
+/// Kept for the screens; with no cloud the reading is fixed and calls only run on the user's own Gemini key.
 class CallMinutes {
   final int limitMinutes;
   final int secondsLeft;
@@ -111,6 +105,8 @@ class CallMinutes {
 
 /// Plan 2.2 background lane: bots and offices have their own share of the daily allowance (about 30%), so they
 /// never block the user's own chats. When the share is used they pause until the next UTC day.
+///
+/// In this build there is no share: background work is never paused.
 class BackgroundShare {
   /// 0..1 of the bots' share used today.
   final double ratio;
@@ -137,13 +133,16 @@ class BackgroundShare {
 }
 
 /// What the cloud can do right now (switched on and off from the server, no app update needed).
+///
+/// This build has no cloud: every server-side capability is off. Live voice still works with the user's own
+/// Gemini key, and the voice list is the same Google voices the call screen offers.
 class CloudFeatures {
   final bool live;
   final bool transcribe;
   final bool image;
   final bool video;
   final List<String> voices;
-  const CloudFeatures({this.live = true, this.transcribe = true, this.image = false, this.video = false, this.voices = defaultVoices});
+  const CloudFeatures({this.live = false, this.transcribe = false, this.image = false, this.video = false, this.voices = defaultVoices});
   static const defaultVoices = ['Kore', 'Puck', 'Charon', 'Aoede', 'Fenrir', 'Leda', 'Orus', 'Zephyr'];
 }
 
@@ -157,29 +156,27 @@ class CloudException implements Exception {
   String toString() => message;
 }
 
-/// Telesia Cloud: every model call goes through Telesia's own server. Users never set up models or keys;
-/// the server picks the model, switches when one is busy, and keeps a fair daily allowance.
+/// The Telesia Cloud API, kept as an inert local stand-in for the open-source build.
+///
+/// The app runs entirely on the phone and on the user's own providers (BYOK). This class keeps the public shape
+/// the screens and older code expect, but it has no session, no base URL and no network: `token()` is always empty,
+/// `headers()` carries nothing secret, `refreshStatus()` does nothing, and every server-only capability says so.
 class Cloud {
   static const providerId = 'telesia';
 
-  /// The one name the app asks for. The server maps it to the health-gated chain and swaps
-  /// only when a model fails. Every user gets the same model: coins and passes buy allowance,
-  /// never a different model.
+  /// The old cloud model name, kept only so older saved settings parse. Nothing is sent to it.
   static const telesia = 'telesia';
 
-  /// Making a picture is a different capability, not a different tier. The app asks for it only
-  /// when the user asks for a picture, and it is not something the user ever picks.
+  /// The old cloud picture model name, kept for compatibility. Picture making is off in this build.
   static const imageModel = 'telesia-image';
 
-  static String get _base => '${AppConfig.supabaseUrl}/functions/v1/ai-chat';
-
-  /// The one provider the app talks to. Its "key" is the signed-in user's session, added per request.
+  /// The old cloud provider, kept for callers that still ask. It points nowhere and is never used for a call.
   static final ProviderConfig provider = ProviderConfig(
     id: providerId,
     name: 'Telesia',
-    baseUrl: _base,
+    baseUrl: '',
     defaultModel: telesia,
-    models: [telesia, imageModel],
+    models: const [telesia, imageModel],
   );
 
   static bool isCloud(ProviderConfig p) => p.id == providerId;
@@ -193,13 +190,11 @@ class Cloud {
   static void markBackgroundPaused() =>
       background.value = BackgroundShare(ratio: 1, paused: true, day: BackgroundShare.today());
 
-  /// The bots' share from a reply. The engine makes the model calls and consumes its replies, so the native proxy
-  /// reads `x-telesia-bg` for the app (bug audit 2026-11-07); Dart-side calls come through [readHeaders].
+  /// The bots' share from a reply. Kept for the native bridge; with no cloud nothing reports a share.
   static void noteBackgroundShare(String raw) {
     final bg = double.tryParse(raw);
     if (bg == null) return;
     final cur = background.value;
-    // A "paused" reading stays for the rest of the UTC day; a fresh day starts from the server's number.
     if (!cur.pausedNow) {
       final r = bg.clamp(0.0, 1.0).toDouble();
       background.value = BackgroundShare(ratio: r, paused: r >= 1, day: BackgroundShare.today());
@@ -212,73 +207,25 @@ class Cloud {
     return DateTime.utc(n.year, n.month, n.day + 1, 0, 5).difference(n);
   }
 
-  static void _readCalls(Object? j) {
-    final c = CallMinutes.fromJson(j);
-    if (c != null) calls.value = c;
-  }
+  /// No account, no token. A caller that asks still gets a value, never a network round trip or an error.
+  static Future<String> token() async => '';
 
-  /// A fresh access token for the signed-in user (refreshed shortly before it expires).
-  static Future<String> token() async {
-    final auth = Supabase.instance.client.auth;
-    var s = auth.currentSession;
-    if (s == null) throw CloudException('Please sign in again.', status: 401, code: 'auth');
-    final exp = s.expiresAt;
-    final soon = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90;
-    if (exp != null && exp < soon) {
-      try {
-        s = (await auth.refreshSession()).session ?? s;
-      } catch (_) {}
-    }
-    return s!.accessToken;
-  }
-
-  /// Headers for a cloud request. [source] lets the server tell chat, bots and offices apart in its stats.
-  /// [background] marks work nobody is watching (bot wakes, office work): it uses the bots' share of the allowance.
+  /// Headers for a cloud request. With no cloud there is no session, no key and no region: only the content type
+  /// the old callers expect, plus the source label when one is given.
   static Future<Map<String, String>> headers({String source = 'agent', bool json = true, bool background = false}) async => {
         if (json) 'Content-Type': 'application/json',
-        'Authorization': 'Bearer ${await token()}',
-        'apikey': AppConfig.supabaseAnonKey,
-        'x-telesia-source': source,
-        'x-region': AppConfig.edgeRegion,
+        if (source.isNotEmpty) 'x-telesia-source': source,
         if (background) 'x-telesia-lane': 'background',
       };
 
-  static bool _regionLogged = false;
-
-  /// Diagnosis: the region that actually ran the proxy (`x-sb-edge-region`), logged once per app run as an
-  /// `edge_region` event (props: from = region, v = whether it matched the pin). No PII.
-  static void _noteRegion(Map<String, String> h) {
-    if (_regionLogged) return;
-    final region = h['x-sb-edge-region'];
-    if (region == null || region.isEmpty) return;
-    _regionLogged = true;
-    Events.I.log('edge_region', props: {'from': region, 'v': region == AppConfig.edgeRegion ? 'pinned' : 'other'});
-  }
-
-  /// The server reports today's allowance on every reply. [filtered]: the request carried pictures or tools (CB-23).
-  static void readHeaders(Map<String, String> h, {bool filtered = false}) {
-    _noteRegion(h);
-    // How much Telesia can read at once (the smallest healthy route's window, PLAN 1.6): compaction follows it.
-    ContextWindow.note(h['x-telesia-window'], filtered: filtered);
-    // Billing (when on): weighted tokens left. Absent with billing off, so nothing changes then.
-    Billing.I.noteHeaders(h);
-    final bg = h['x-telesia-bg'];
-    if (bg != null) noteBackgroundShare(bg);
-    final r = double.tryParse(h['x-telesia-usage'] ?? '');
-    final st = h['x-telesia-state'];
-    if (r == null && st == null) return;
-    final cur = usage.value;
-    usage.value = CloudUsage(ratio: r ?? cur.ratio, state: st ?? cur.state, message: cur.message, checkedAt: DateTime.now());
-  }
+  /// The server used to report the context window, billing and allowance on every reply. With no cloud there is
+  /// nothing to read, so this is a no-op kept for the old call sites.
+  static void readHeaders(Map<String, String> h, {bool filtered = false}) {}
 
   /// Turns a cloud error body into a calm message (never a provider name or raw error).
   static CloudException errorFrom(int status, String body) {
-    String code = '', msg = '';
-    // Billing refusals carry a `billing` block (reason, reset time, buy options). Never present with billing off.
-    BillingNotice? notice;
-    try {
-      notice = BillingNotice.tryParse(status, jsonDecode(body));
-    } catch (_) {}
+    var code = '';
+    var msg = '';
     try {
       final j = jsonDecode(body);
       final e = j is Map ? j['error'] : null;
@@ -288,25 +235,9 @@ class Cloud {
       }
     } catch (_) {}
     if (status == 401 && code.isEmpty) code = 'auth';
-    if ((code == 'call_minutes' || code == 'live_off') && notice == null) {
-      // Out of call minutes (or calls are off): the body carries the minute fields; say when they come back.
-      try {
-        final j = jsonDecode(body);
-        if (j is Map) _readCalls(j);
-      } catch (_) {}
-      msg = calls.value.usedUpMessage;
-    }
-    if (code == 'background_paused') {
-      markBackgroundPaused();
-      if (msg.isEmpty) msg = 'Paused until tomorrow to save your daily allowance.';
-    }
-    if (code == 'daily_limit' || code == 'limit_daily' || code == 'limit_total' || code == 'no_plan') {
-      usage.value = CloudUsage(ratio: 1, state: 'limit', message: msg, checkedAt: DateTime.now());
-    }
-    if (notice != null && msg.isNotEmpty) Billing.I.noteNotice(notice, key: msg);
     if (msg.isEmpty) {
       msg = status == 401
-          ? 'Please sign in again.'
+          ? 'That request needs an account this build doesn\'t use. Pick your own model in Settings → Models.'
           : status == 429
               ? 'Telesia is very busy right now. Please try again in a moment.'
               : status >= 500 || status == 0
@@ -316,115 +247,26 @@ class Cloud {
     return CloudException(msg, status: status, code: code);
   }
 
-  static DateTime _lastStatus = DateTime.fromMillisecondsSinceEpoch(0);
+  /// Refreshes today's allowance and what the cloud can do. There is no cloud: the offline defaults already hold.
+  static Future<void> refreshStatus({bool force = false}) async {}
 
-  /// Refreshes today's allowance and what the cloud can do. Cheap; called on open and from Settings.
-  static Future<void> refreshStatus({bool force = false}) async {
-    if (!AppConfig.hasBackend) return;
-    if (!force && DateTime.now().difference(_lastStatus) < const Duration(seconds: 30)) return;
-    _lastStatus = DateTime.now();
-    try {
-      final r = await http.get(Uri.parse('$_base/status'), headers: await headers(json: false)).timeout(const Duration(seconds: 15));
-      _noteRegion(r.headers);
-      if (r.statusCode != 200) return;
-      final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
-      usage.value = CloudUsage(
-        ratio: (j['ratio'] as num?)?.toDouble() ?? 0,
-        state: '${j['state'] ?? 'ok'}',
-        message: '${j['message'] ?? ''}',
-        checkedAt: DateTime.now(),
-      );
-      _readCalls(j['calls']);
-      // Billing block only when the server's billing flag is on; otherwise the wallet stays hidden.
-      Billing.I.noteStatus(j['billing']);
-      UsageUnits.noteStatus(j); // CB-20: the billing weights, when the server sends them (defaults otherwise)
-      final b = j['background'];
-      if (b is Map) {
-        background.value = BackgroundShare(
-            ratio: (b['ratio'] as num?)?.toDouble() ?? 0, paused: b['paused'] == true, day: BackgroundShare.today());
-      }
-      final f = j['features'];
-      if (f is Map) {
-        features.value = CloudFeatures(
-          live: f['live'] != false,
-          transcribe: f['transcribe'] != false,
-          image: f['image'] == true,
-          video: f['video'] == true,
-          voices: f['live_voices'] is List ? [for (final v in f['live_voices'] as List) '$v'] : CloudFeatures.defaultVoices,
-        );
-      }
-    } catch (_) {}
-  }
-
-  static Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body, {Duration timeout = const Duration(seconds: 60), String source = 'agent'}) async {
-    final http.Response r;
-    try {
-      r = await http
-          .post(Uri.parse('$_base/$path'), headers: await headers(source: source), body: jsonEncode(body))
-          .timeout(timeout);
-    } on TimeoutException {
-      throw CloudException('That took too long. Please try again.', status: 0, code: 'timeout');
-    } on SocketException {
-      throw CloudException('You\'re offline. Check your connection and try again.', status: 0, code: 'offline');
-    }
-    if (r.statusCode < 200 || r.statusCode >= 300) throw errorFrom(r.statusCode, r.body);
-    return jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
-  }
-
-  /// A short-lived pass for one Live voice session. The real key never reaches the phone.
-  /// [callId] + [seconds]: the call is renewing its line (goAway or a drop), not starting a new call;
-  /// the server only allows that while the call is still going. Without them this is a new call.
+  /// A short-lived pass for one Live voice session. This build has no cloud passes: calls run on the user's own
+  /// Gemini key from Settings → Voice.
   static Future<({String token, String model, String wsUrl, String callId, int secondsLeft, int heartbeat})> liveToken(
       {String? callId, int? seconds}) async {
-    final resume = callId != null && callId.isNotEmpty;
-    final j = await _post('live-token', {if (resume) ...{'resume': true, 'call_id': callId, 'seconds': seconds ?? 0}},
-        timeout: const Duration(seconds: 20), source: 'live');
-    _readCalls(j);
-    return (
-      token: '${j['token']}',
-      model: '${j['model']}',
-      wsUrl: '${j['ws_url']}',
-      callId: '${j['call_id'] ?? callId ?? ''}',
-      secondsLeft: (j['seconds_left'] as num?)?.toInt() ?? calls.value.secondsLeft,
-      heartbeat: (j['heartbeat_seconds'] as num?)?.toInt() ?? 30,
-    );
+    throw CloudException('Live calls need your own Gemini key in Settings → Voice.', code: 'live_off');
   }
 
-  /// The call's heartbeat: how long it has been connected. [end] on hang-up. Returns null when offline
-  /// (the server counts the gap itself on the next heartbeat).
-  static Future<({int secondsLeft, bool stop, bool ok})?> liveUsage(String callId, int seconds, {bool end = false}) async {
-    try {
-      final r = await http
-          .post(Uri.parse('$_base/live-usage'),
-              headers: await headers(source: 'live'), body: jsonEncode({'call_id': callId, 'seconds': seconds, if (end) 'end': true}))
-          .timeout(const Duration(seconds: 10));
-      if (r.statusCode != 200) return null;
-      final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
-      _readCalls(j);
-      return (secondsLeft: (j['seconds_left'] as num?)?.toInt() ?? 0, stop: j['stop'] == true, ok: j['ok'] != false);
-    } catch (_) {
-      return null;
-    }
-  }
+  /// The call's heartbeat. With no cloud there is nothing to report and no limit to enforce.
+  static Future<({int secondsLeft, bool stop, bool ok})?> liveUsage(String callId, int seconds, {bool end = false}) async => null;
 
-  /// A recording turned into text (Somali, Arabic, English and more).
+  /// A recording turned into text. This build has no transcription service.
   static Future<String> transcribe(List<int> bytes, {String mime = 'audio/mp4', String? prompt}) async {
-    final j = await _post('transcribe', {'audio_base64': base64Encode(bytes), 'mime': mime, 'prompt': prompt ?? Somali.transcribePrompt},
-        timeout: const Duration(minutes: 5), source: 'transcribe');
-    return '${j['text'] ?? ''}'.trim();
+    throw CloudException('Turning recordings into text needs a cloud service this build doesn\'t use.');
   }
 
-  /// A generated picture, when the server has image models switched on.
+  /// A generated picture. This build has no picture service; the user's own media providers make pictures.
   static Future<List<int>> image(String prompt, {String size = '1024x1024'}) async {
-    final j = await _post('image', {'prompt': prompt, 'size': size}, timeout: const Duration(minutes: 3), source: 'image');
-    final data = j['data'];
-    if (data is List && data.isNotEmpty) {
-      final first = data.first as Map;
-      final b64 = first['b64_json'];
-      if (b64 is String && b64.isNotEmpty) return base64Decode(b64);
-      final url = first['url'];
-      if (url is String && url.startsWith('http')) return (await http.get(Uri.parse(url)).timeout(const Duration(minutes: 1))).bodyBytes;
-    }
-    throw CloudException('No picture came back. Please try again.');
+    throw CloudException('Picture making is off in this build. Set up a media provider in Settings.');
   }
 }

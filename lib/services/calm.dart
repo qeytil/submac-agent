@@ -37,7 +37,7 @@ class Calm {
       return CalmError('Telesia is busy', 'Tap to try again.', 'retry', raw, kind: 'busy_tap');
     }
     if (has(r'sign in again|\b401\b|unauthori[sz]ed|jwt')) {
-      return CalmError('Please sign in again', 'Your session ended. Log out and back in from Settings, then try again.', 'settings', raw, kind: 'auth');
+      return CalmError('A model key was refused', 'Check the key for this model in Settings → Models, then try again.', 'settings', raw, kind: 'auth');
     }
     if (has(r'account needs attention|\bblocked\b')) {
       return CalmError('Your account needs attention', 'Please contact Telesia support at telesia.site.', 'none', raw, kind: 'blocked');

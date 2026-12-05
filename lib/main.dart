@@ -4,7 +4,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_state.dart';
 import 'services/byok.dart';
@@ -58,26 +57,7 @@ Future<void> main() async {
     return true;
   };
   ErrorWidget.builder = (d) => const SizedBox.shrink();
-  try {
-    // The backend is optional (an open-source build has none). A harmless local address keeps the SDK initialised so
-    // nothing else has to special-case it; with no backend configured nothing is ever sent anywhere.
-    await Supabase.initialize(
-      url: AppConfig.hasBackend ? AppConfig.supabaseUrl : 'http://127.0.0.1:1',
-      publishableKey: AppConfig.hasBackend ? AppConfig.supabaseAnonKey : 'public-anon-key',
-    );
-    // Anonymous sign-in: the user just opens the app. It gives the maintainer an install count, never an identity,
-    // and the app carries on locally if it fails (offline, or anonymous sign-in switched off on the backend).
-    if (AppConfig.hasBackend) {
-      try {
-        final auth = Supabase.instance.client.auth;
-        if (auth.currentSession == null) await auth.signInAnonymously();
-      } catch (e) {
-        debugPrint('anonymous sign-in failed: $e');
-      }
-    }
-  } catch (e) {
-    debugPrint('Supabase init failed: $e');
-  }
+  // No backend and no account: this build keeps everything on the phone and talks only to the user's own providers.
   // "Hire in Telesia" links from telesia.site/b/<code> (kept until the signed-in home screen takes them).
   // The app is English only (owner 2026-11-08): clear any language an older version saved.
   await AppLang.I.load();
@@ -129,14 +109,6 @@ Future<void> main() async {
     if (ctx != null) ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(SnackBar(content: Text(m)));
   };
   unawaited(Billing.I.init().catchError((_) {}));
-  if (AppConfig.hasBackend) {
-    try {
-      Supabase.instance.client.auth.onAuthStateChange.listen((s) {
-        if (s.event == AuthChangeEvent.signedOut) Billing.I.signedOut();
-        if (s.event == AuthChangeEvent.signedIn) unawaited(Billing.I.recoverPending());
-      }, onError: (_) {});
-    } catch (_) {}
-  }
   runApp(MultiProvider(
     providers: [
       ChangeNotifierProvider.value(value: state),
@@ -156,12 +128,12 @@ class AgentApp extends StatefulWidget {
 }
 
 class _AgentAppState extends State<AgentApp> with WidgetsBindingObserver {
-  /// The intro plays on the very first open, before anyone has signed in on this phone.
+  /// The intro plays on the very first open of an install.
   late final bool _showIntro = _firstOpen();
 
   static bool _firstOpen() {
     // No accounts: the intro plays once per install, then never again.
-    final show = shouldShowIntro(seen: IntroFlag.seen, signedIn: false);
+    final show = shouldShowIntro(seen: IntroFlag.seen);
     if (!show && !IntroFlag.seen) unawaited(IntroFlag.markSeen());
     return show;
   }
@@ -192,16 +164,16 @@ class _AgentAppState extends State<AgentApp> with WidgetsBindingObserver {
       state.setAppVisible(true);
       unawaited(Updater.I.resumed());
       unawaited(OcEngine.checkQuietly().catchError((_) {}));
-      if (Supabase.instance.client.auth.currentSession != null) {
-        Cloud.refreshStatus();
-        // A task the phone killed while Telesia was away picks up where it left off.
-        unawaited(state.resumeKilledRuns().catchError((Object e) => debugPrint('resume runs: $e')));
-        // An owner message the daily allowance blocked gets its turn now if the allowance is back (owner 2026-11-07).
-        unawaited(PendingTurns.I.drain());
-        SkillSync.I.resumed();
-        Inbox.I.refresh();
-        Rewards.I.refresh();
-      }
+      // No sign-in gate: everything below runs whether or not this phone has an account, so a task killed while
+      // Telesia was away still resumes and the app never waits on a sign-in that no longer exists.
+      Cloud.refreshStatus();
+      // A task the phone killed while Telesia was away picks up where it left off.
+      unawaited(state.resumeKilledRuns().catchError((Object e) => debugPrint('resume runs: $e')));
+      // An owner message the daily allowance blocked gets its turn now if the allowance is back (owner 2026-11-07).
+      unawaited(PendingTurns.I.drain());
+      SkillSync.I.resumed();
+      Inbox.I.refresh();
+      Rewards.I.refresh();
     } else if (s == AppLifecycleState.paused) {
       state.setAppVisible(false);
     }
@@ -264,25 +236,11 @@ class _AgentAppState extends State<AgentApp> with WidgetsBindingObserver {
   }
 }
 
-/// The intro plays on the first open of an install, and only before anyone is signed in on this phone.
-bool shouldShowIntro({required bool seen, required bool signedIn}) => !seen && !signedIn;
+/// The intro plays on the first open of an install, then never again.
+bool shouldShowIntro({required bool seen}) => !seen;
 
-/// Where the app opens, given the account on this phone.
-enum GateStep { signIn, verify, recordConsent, confirmConsent, home }
-
-/// Every account confirms 18+ and agrees to the Terms and Privacy Policy once (again if consentVersion goes up). The
-/// box is on the sign-in screen, so after sign-in the agreement is saved without another page ([GateStep.recordConsent]).
-/// Accounts that already agreed go straight in. Only a session kept from an older Telesia that never agreed and never
-/// ticked the box on this phone is asked on the sign-in screen's own agreement view ([GateStep.confirmConsent]).
-GateStep gateStep({required bool signedIn, required bool needsVerify, required bool hasConsent, required bool ticked}) {
-  if (!signedIn) return GateStep.signIn;
-  if (needsVerify) return GateStep.verify;
-  if (hasConsent) return GateStep.home;
-  return ticked ? GateStep.recordConsent : GateStep.confirmConsent;
-}
-
-/// The move between sign-in and chat (and the intro and sign-in): the new page fades in while settling from a
-/// slight scale, over [IntroMotion.handoff], instead of a hard cut. With Remove animations it simply switches.
+/// The move between the intro and chat: the new page fades in while settling from a slight scale, over
+/// [IntroMotion.handoff], instead of a hard cut. With Remove animations it simply switches.
 class GateSwitch extends StatelessWidget {
   const GateSwitch({super.key, required this.child});
   final Widget child;
@@ -303,9 +261,8 @@ class GateSwitch extends StatelessWidget {
   }
 }
 
-/// The first-launch intro in front of the sign-in screen. It plays once per install, only when nobody is signed in
-/// yet (someone updating Telesia while signed in goes straight to chat and never sees it), and hands over to sign-in
-/// with [GateSwitch]. Later starts never wait on it: [IntroFlag.seen] is read before the first frame.
+/// The first-launch intro in front of chat. It plays once per install and hands over to chat with [GateSwitch]. Later
+/// starts never wait on it: [IntroFlag.seen] is read before the first frame.
 class LaunchGate extends StatefulWidget {
   const LaunchGate({super.key, required this.child, required this.showIntro, this.sound});
   final Widget child;
