@@ -81,15 +81,13 @@ class Push {
     }
   }
 
-  /// Payload for a push's data: the chat first, else the bot. Mirrors PushReceiver.kt.
+  /// Payload for a push's data: the chat. Mirrors PushReceiver.kt.
   static String? payloadFor(Map<String, dynamic> data) {
     // A message from the Telesia team (admin): opens "From Telesia".
     final inbox = '${data['inbox_id'] ?? ''}'.trim();
     if (inbox.isNotEmpty || data['open'] == 'inbox') return inbox.isEmpty ? 'inbox' : 'inbox/$inbox';
     final chat = '${data['chat_id'] ?? ''}'.trim();
     if (chat.isNotEmpty) return 'conv/$chat';
-    final bot = '${data['bot_id'] ?? ''}'.trim();
-    if (bot.isNotEmpty) return 'botchat/$bot';
     return null;
   }
 

@@ -57,7 +57,7 @@ class SaveGuard {
       case 'remember':
         return true;
       case 'bot_routine':
-        // A call with no action but a time, an instruction or a repeat is an add (see Bots.execute).
+        // A call with no action but a time, an instruction or a repeat is an add.
         return action == 'add' ||
             (action.isEmpty && ['instruction', 'time', 'repeat', 'every_hours', 'cron'].any((k) => '${args[k] ?? ''}'.trim().isNotEmpty));
       default:

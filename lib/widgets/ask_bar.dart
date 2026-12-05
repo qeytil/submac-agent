@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../app_state.dart';
 import '../screens/connectors_screen.dart';
-import '../services/bots.dart';
 import '../services/connector_catalog.dart';
 import '../services/mcp_oauth.dart';
 import '../theme.dart';
@@ -30,10 +29,8 @@ class AskBar extends StatefulWidget {
     return a.convId == currentId;
   }
 
-  /// The name the chip uses for another chat ("Chat X"): the bot's name, the chat's title, or "another chat".
+  /// The name the chip uses for another chat ("Chat X"): the chat's title, or "another chat".
   static String chatTitle(AppState state, String convId) {
-    final bot = Bots.I.byConv(convId);
-    if (bot != null) return bot.name;
     final c = state.conversations.where((c) => c.id == convId).firstOrNull;
     final t = c?.title.trim() ?? '';
     return t.isEmpty ? tr('another chat') : t;

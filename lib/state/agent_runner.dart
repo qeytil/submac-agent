@@ -14,12 +14,8 @@ extension AppStateAgentRunner on AppState {
   /// Which chat (or team member) an MCP call belongs to, matched on the tool and its arguments (see McpRoutes).
   static final McpRoutes _routes = McpRoutes();
 
-  /// One driver of the phone's screen at a time among chats, bots and team members.
+  /// One driver of the phone's screen at a time among chats.
   static final ScreenLease screen = ScreenLease();
-
-  /// Team work running right now, by its route key ([TeamKey]: never the bot's private chat id), with that turn's stop
-  /// check, so its browser jobs live as long as the turn does.
-  static final Map<String, bool Function()> teamLive = {};
 
   /// The sessions of every opencode turn running now, by route key: the turn's own session and the subagent sessions
   /// opencode starts under it. A Telesia call from a session in none of them comes from no running turn (see
@@ -27,21 +23,13 @@ extension AppStateAgentRunner on AppState {
   static final Map<String, Set<String>> _ocFamilies = {};
   static bool _ocOwned(String session) => _ocFamilies.values.any((f) => f.contains(session));
 
-  /// The office job each piece of office work is doing, by its route key (reply | task | review | chief | digest |
-  /// unblock | mention), for the mention rule in office_post.
-  static final Map<String, String> ocOfficeJob = {};
-
-  /// The opencode turns running now, by route key (a chat id, or `team:<team>:<bot>` for a team member's part). A
-  /// Telesia call with no matching part goes to the only one running, never to the chat on screen (bots leak audit,
-  /// 2026-11-03: a bot's call used to act on whatever chat was open).
+  /// The opencode turns running now, by route key (a chat id). A Telesia call with no matching part goes to the only
+  /// one running, never to the chat on screen.
   static final Set<String> _ocLive = {};
 
   /// Child session -> parent session (opencode's `task` tool runs subagents in child sessions), so a subagent's
   /// approval card shows in the chat that started it.
   static final Map<String, String> _ocParent = {};
-
-  /// The lead of a team job hands parts to members with team_assign: its handler, by the lead's route key.
-  static final Map<String, Future<String> Function(String member, String ask)> _teamAssign = {};
 
   /// Continuations of a chat whose run hit its step limit, by conversation: bounded, so a task that never
   /// finishes stops continuing instead of waking for ever.
@@ -68,8 +56,6 @@ extension AppStateAgentRunner on AppState {
         AppState.projectsTool,
         ...DocTools.definitions,
         ...DocMaker.definitions,
-        ...BotAssign.definitions,
-        ...BotAdmin.definitions,
         ...ModelBridge.definitions,
         ...MediaCoder.definitions,
         // Always findable (owner 2026-11-04, visuals): with no picture model on the server it says so and names the
@@ -89,42 +75,19 @@ extension AppStateAgentRunner on AppState {
         AppState.addMcpServerTool,
       ];
 
-  /// The Telesia tools the turn [conv] may find and run (bots leak audit, 2026-11-03; see OcToolScope). The owner's
-  /// chat: the app's tools only (bot and team tools are no longer offered to the main agent). A bot's chat: its own
-  /// tools (bot_make only for the Chief), the office tools while it does office work, team_task, and the app's tools,
-  /// cut by the powers the owner switched off for it. A team member's part (`team:<team>:<bot>`): its own tools,
-  /// team_assign and team_task, and the app's tools, cut the same way.
-  List<Map<String, dynamic>> _mcpTools([String? conv]) {
-    final teamKey = TeamKey.isKey(conv);
-    final b = Bots.I.byConv(conv);
-    if (b == null) return OcToolScope.of(app: _ocAppTools());
-    return OcToolScope.of(
-      app: _ocAppTools(),
-      botOwn: Bots.I.definitionsFor(b),
-      // Office tools only for office work, which runs under its own team key (never in the bot's private chat).
-      office: teamKey && _officeCtx.containsKey(conv) ? Offices.definitions : const [],
-      team: [if (teamKey && _teamAssign.containsKey(conv)) TeamRun.assignTool, TeamRun.taskTool],
-      allowed: (n) => BotPowers.allowed(b.effectiveOff, n) && (!b.appsScoped || _botAppOk(b, n, const {})),
-      // A bot never writes the owner's memory: its `remember` is its own bot_remember (known issue, 2026-11-06).
-      exclude: OcToolScope.ownerMemory,
-    );
-  }
+  /// The Telesia tools the turn [conv] may find and run (see OcToolScope). The owner's chat gets the app's tools only.
+  List<Map<String, dynamic>> _mcpTools([String? conv]) => OcToolScope.of(app: _ocAppTools());
 
-  /// A run nobody is watching could not do something without the owner's OK: one notification says what, and the
-  /// bot's journal keeps it (BgRun, 2026-11-05).
+  /// A run nobody is watching could not do something without the owner's OK: one notification says what (BgRun,
+  /// 2026-11-05).
   Future<void> _bgNeeds(String convId, String what) async {
-    final bot = Bots.I.byConv(convId);
     final text = BgRun.needs(what);
-    if (bot != null) {
-      bot.log('note', text);
-      unawaited(Bots.I.save());
-    }
     try {
       await SystemBridge.I.notify(
           id: 9800 + (convId.hashCode % 90).abs(),
-          title: bot?.name ?? 'Telesia',
+          title: 'Telesia',
           body: text,
-          payload: bot != null ? 'botchat/${bot.id}' : 'conv/$convId',
+          payload: 'conv/$convId',
           kind: 'attention');
     } catch (_) {}
   }
@@ -171,8 +134,6 @@ extension AppStateAgentRunner on AppState {
         final conv = routed == McpRoutes.orphan ? null : (routed ?? McpRoutes.soleLive(_ocLive));
         final gate = TelesiaGateway(
           tools: () => _mcpTools(conv),
-          // A bot's `remember`, `forget`, `list_memories`: run as its own memory (see _runToolAfterChecksInner).
-          redirect: (n) => Bots.I.byConv(conv) != null ? OcToolScope.botMemory(n, const {})?.$1 : null,
           run: (n, a) async {
             if (conv == null) {
               return 'Error: Telesia could not tell which chat this call came from (several are working). Call it once more.';
@@ -188,11 +149,8 @@ extension AppStateAgentRunner on AppState {
     final asks = OpenCodeAsks(
       ask: (conv, title, prompt, options) async {
         // A request from a session of no Telesia chat is refused (Deny / skipped): it used to show in whatever chat
-        // was open, so a bot's or team member's "Run this command?" landed in the owner's chat (2026-11-03).
+        // was open.
         if (conv.isEmpty) return null;
-        // Team work asks in the team (its chat and the approvals inbox, with a notification), never in the member's
-        // private chat with the owner (bots team audit 2026-11-04).
-        if (TeamKey.isKey(conv)) return _teamPermission(conv, title, prompt, options);
         final r = await askUser(UserAsk(kind: 'text', convId: conv, title: title, prompt: prompt, options: options));
         return r?['answer'];
       },
@@ -201,12 +159,11 @@ extension AppStateAgentRunner on AppState {
       // A subagent's session asks in the chat of the turn that started it.
       convOf: (s) => McpRoutes.rootConv(s, oc.convOf, _ocParent),
       autopilot: () => FullAccess.I.on,
-      // A bot's scheduled task with nobody watching (2026-11-05): answered at once by what the owner already
-      // allowed (Full access, or the bot works "On its own"); anything else is refused and the owner is told.
+      // A scheduled task with nobody watching (2026-11-05): answered at once by what the owner already allowed
+      // (Full access); anything else is refused and the owner is told.
       unattended: (conv, perm) {
         if (!unattendedRun(conv)) return null;
-        final bot = Bots.I.byConv(conv);
-        return perm.isEmpty ? 'reject' : BgRun.permission(perm: perm, fullAccess: FullAccess.I.on, botLevel: bot?.level ?? BotTrust.levelNew);
+        return perm.isEmpty ? 'reject' : BgRun.permission(perm: perm, fullAccess: FullAccess.I.on, botLevel: BotTrust.levelNew);
       },
       refused: (conv, title, detail) => unawaited(_bgNeeds(conv, '$title ${detail.split('\n').first}')),
     );
@@ -224,11 +181,8 @@ extension AppStateAgentRunner on AppState {
   }
 
   /// Runs one opencode turn for the newest user message of [convId]. [side] and [chain] are kept for the callers
-  /// (bots, calls): opencode queues a message sent while a reply is still being written, so both run the same way.
+  /// (calls): opencode queues a message sent while a reply is still being written, so both run the same way.
   Future<void> _runAgent(String convId, {bool side = false, int chain = 0}) async {
-    // Team work never runs as a chat turn: it has its own engine turn (_teamTurn), and opencode is reserved for the
-    // owner's chat. This is a backstop against the main chat list being borrowed for a team key.
-    if (TeamKey.isKey(convId)) return;
     final list = _lists[convId] ?? messages;
     _lists[convId] = list;
     ChatMessage? lastUser;
@@ -244,8 +198,6 @@ extension AppStateAgentRunner on AppState {
     runs.add(run);
     // A new turn: the save guard's counts for this chat start again (SaveGuard).
     SaveGuard.I.newTurn(convId);
-    // A bot's wake keeps the rows it writes, so a wake that ends silent removes only those (CB-17).
-    if (_botWakeConvs.containsKey(convId)) _wakeRows[convId] = run.wrote;
     _notify();
     final testRun = AppState.debugRunAgent;
     if (testRun != null) {
@@ -267,23 +219,6 @@ extension AppStateAgentRunner on AppState {
       sentId = lastUser.id;
       run.show(RunPhase.starting, RunStatus.starting);
       _notify();
-      // A bot's own turn runs on Telesia's bot engine, never opencode (owner 2026-11-07): opencode is reserved for
-      // the Telesia agent (the owner's chat). Everything below is the opencode path and does not apply to bots.
-      final turnBot = Bots.I.byConv(convId);
-      if (turnBot != null) {
-        await _runBotTurn(convId, run, list, turnBot);
-        // The same follow-up as the opencode path (a message the owner sent while the bot worked) — queued as a
-        // microtask so this turn is out of [runs] first, or the new turn is refused as "already running".
-        if (!run.cancelled && chain < 3) {
-          final newest = list.lastWhere((m) => m.role == 'user', orElse: () => list.first);
-          if (newest.role == 'user' && newest.id != sentId) {
-            final nextConv = convId;
-            final nextChain = chain + 1;
-            scheduleMicrotask(() => unawaited(_runAgent(nextConv, chain: nextChain)));
-          }
-        }
-        return;
-      }
       final oc = OpenCodeEngine.I;
       _ocWire(oc);
       await oc.ensure(turn: true);
@@ -390,18 +325,11 @@ extension AppStateAgentRunner on AppState {
         _throttledNotify();
       }
 
-      // The allowance lane and model of this turn (owner 2026-11-03, see OcLane): a bot's wake and office work bill
-      // to the bots' share (background lane); the owner's own chats, and the owner typing in a bot's chat, stay
-      // foreground. A bot's chat runs on the bot's own model setting.
-      final laneBot = Bots.I.byConv(convId);
+      // The allowance lane and model of this turn (owner 2026-11-03, see OcLane): scheduled background work bills to
+      // the background lane; the owner's own chats stay foreground.
       final bg = _backgroundLane(convId);
-      final laneModel = OcLane.pick(background: bg, officeWork: bg && _officeCtx.containsKey(convId), botModel: laneBot?.model);
-      // A mission run (owner 2026-11-07) also stops at the mission's own daily token budget, whichever comes first.
-      final guard = OcBgGuard(
-          background: bg,
-          budgetLeft: Missions.minLeft(OcBgGuard.leftOf(laneBot?.tokenBudgetK ?? 0, laneBot?.tokensTodayNow ?? 0),
-              bg && laneBot != null ? Missions.I.leftFor('bot', laneBot.id) : null),
-          byok: OcLane.isByok(laneModel));
+      final laneModel = OcLane.pick(background: bg);
+      final guard = OcBgGuard(background: bg, byok: OcLane.isByok(laneModel));
       String? stopped;
       // Telesia's tools may have changed since opencode listed them (an app connected, its tools loaded). Re-listed
       // only while no other turn works (OpenCodeEngine.syncMcp).
@@ -513,18 +441,9 @@ extension AppStateAgentRunner on AppState {
         await sub.cancel();
         _ocLive.remove(convId);
         if (identical(_ocFamilies[convId], family)) _ocFamilies.remove(convId);
-        _ocBgStopped(stopped, turn, laneBot);
-        // The bots' share as the server now counts it, so the next wake knows whether to wait for tomorrow.
+        _ocBgStopped(stopped, turn);
+        // The background share as the server now counts it, so the next run knows whether to wait for tomorrow.
         if (bg) unawaited(Cloud.refreshStatus());
-        // A bot's opencode work counts toward its own daily budget.
-        final bot = Bots.I.byConv(convId);
-        if (bot != null && turn.tokens > 0) {
-          // The bot's Telesia allowance counts the Telesia lane only; on its own key it is not billed by Telesia.
-          if (!OcLane.isByok(laneModel)) bot.addTokens(turn.tokens);
-          unawaited(Bots.I.save());
-          // ...and toward its mission while a mission run goes on (the mission's own cap counts all its work).
-          if (bg) Missions.I.addTokens('bot', bot.id, turn.tokens);
-        }
       }
       for (final m in shown.values) {
         m.streaming = false;
@@ -567,7 +486,7 @@ extension AppStateAgentRunner on AppState {
       if (!run.cancelled) {
         run.show(RunPhase.failed, RunStatus.failed);
         // A turn that fails is never invisible (owner 2026-11-08): where it happened and its class, never its text.
-        Events.I.log('error', botId: Bots.I.byConv(convId)?.id, props: {'from': 'turn', 'kind': AppState.failureOf('$e')});
+        Events.I.log('error', props: {'from': 'turn', 'kind': AppState.failureOf('$e')});
         final err = ChatMessage(id: _uuid.v4(), role: 'assistant', error: '$e')..animateIn = true;
         list.add(err);
         run.wrote.add(err.id);
@@ -590,215 +509,6 @@ extension AppStateAgentRunner on AppState {
       if (newest.role == 'user' && newest.id != sentId && !run.steered.contains(newest.id)) {
         unawaited(_runAgent(convId, chain: chain + 1));
       }
-    }
-  }
-
-  /// A bot's own turn on Telesia's bot engine ([BotAgentEngine]), never opencode (owner 2026-11-07): a bot is a digital
-  /// person that works on its own, on the phone, under its own profile (its model, its allowance, its notes folder).
-  /// Its own BYOK model answers when that provider can take tools; otherwise Telesia's lane does. Every tool is called
-  /// directly through the app's tool router — no MCP gateway, no opencode session.
-  Future<void> _runBotTurn(String convId, AgentRun run, List<ChatMessage> list, Bot b) async {
-    // Owner 2026-11-08 (self-direction): the owner just agreed to a mission this bot proposed — start it before the
-    // turn runs, so its brief already shows the mission and the bot begins working it.
-    ChatMessage? ownerSaid;
-    for (final m in list.reversed) {
-      if (m.role == 'user') {
-        ownerSaid = m;
-        break;
-      }
-    }
-    if (ownerSaid != null) {
-      final agreed = Bots.I.approvedProposal(b, ownerSaid.content);
-      if (agreed != null) await Missions.I.start('bot', b.id, agreed.goal, by: b.name, steps: agreed.steps);
-    }
-    final cfg = BotAgents.I.forBot(b);
-    final model = BotBrowserModel.of(b, telesiaRef);
-    final own = model.byok;
-    final telesia = model.telesia ?? telesiaRef;
-    final bg = _backgroundLane(convId);
-    // Never silently moved onto Telesia's model: say so once (owner 2026-11-08).
-    if (own == null && (OcLane.botModelUnavailable(b.model) || model.note.isNotEmpty)) {
-      Bots.I.noteModelUnavailable(b, 'I could not use your chosen model (${b.model}); this turn ran on Telesia\'s model. ${model.note}');
-    }
-    // Telesia's tools may have changed since the last turn (an app connected, its tools loaded).
-    await ensureMcpTools().catchError((Object _) {});
-    final tools = AppState._capTools(_mcpTools(convId)) ?? const <Map<String, dynamic>>[];
-    final brief = Bots.I.agentBriefOf(b);
-    // Digital human: this turn is the bot living a moment — mark it and keep the owner's message in its memory.
-    BotMinds.I.spoke(b.id, name: b.name, role: b.role);
-    if (ownerSaid != null && ownerSaid.content.trim().isNotEmpty) {
-      BotMinds.I.remember(b.id, ownerSaid.content.trim(), type: 'message', topic: 'chat');
-    }
-    unawaited(BotMinds.I.save(b.id));
-    // A compacted chat keeps its summary plus the messages after the cut.
-    final cut = _compactCut(list);
-    final system = cut == null ? brief : '$brief\n\n# Earlier in this conversation\n${cut.$1}';
-    final history = _botHistory(cut?.$2 ?? list);
-    final engine = BotAgentEngine(
-      config: cfg,
-      mustAct: bg,
-      cancelled: () => run.cancelled,
-      // Background work stops at the bot's own allowance (or its mission's). A bot on its own key is not billed by
-      // Telesia, so that allowance never cuts its own-model work (owner 2026-11-07: it must not fight BYOK).
-      stop: () => bg && own == null && (b.overBudget || (Missions.I.leftFor('bot', b.id) ?? 1) == 0),
-      onStep: (r) {
-        if (r.tokens <= 0) return;
-        // Its Telesia allowance counts the Telesia lane only; on its own key it is not billed by Telesia.
-        if (own == null) b.addTokens(r.tokens);
-        if (bg) Missions.I.addTokens('bot', b.id, r.tokens);
-        unawaited(Bots.I.save());
-      },
-      step: (messages, defs) async {
-        final asst = ChatMessage(id: _uuid.v4(), role: 'assistant', streaming: true)..animateIn = true;
-        list.add(asst);
-        run.wrote.add(asst.id);
-        run.show(RunPhase.waiting, RunStatus.waiting);
-        _throttledNotify();
-        try {
-          final LlmResult r;
-          final pick = own;
-          if (pick != null) {
-            // The owner's own provider, straight from the phone (an OpenAI-shaped tool call).
-            r = await BotBrowserModel.byokStep(pick, messages, defs);
-            asst.content = r.content;
-            if (r.content.trim().isNotEmpty) run.show(RunPhase.writing, RunStatus.writing);
-          } else {
-            // Telesia's lane: the same resilient stream as the owner's chat (retries, limits, "Telesia is busy").
-            r = await _streamResilient(run: run, route: telesia, payload: messages, tools: defs, asst: asst);
-          }
-          asst.streaming = false;
-          if (asst.content.trim().isEmpty) {
-            // Nothing to show for this step (a tool call, or a silent step): the tool row shows the call itself.
-            list.remove(asst);
-            run.wrote.remove(asst.id);
-          } else {
-            await _save(convId, asst);
-          }
-          _throttledNotify();
-          return r;
-        } catch (e) {
-          asst.streaming = false;
-          if (asst.content.trim().isEmpty) {
-            list.remove(asst);
-            run.wrote.remove(asst.id);
-          }
-          rethrow;
-        }
-      },
-      runTool: (call) async {
-        final args = _botArgs(call.arguments);
-        final label = stepLabel(call.name, args);
-        final row = ChatMessage(id: _uuid.v4(), role: 'assistant', toolCalls: [call])..animateIn = true;
-        list.add(row);
-        run.wrote.add(row.id);
-        run.trail.add(RunStep(label));
-        run.show(RunPhase.tool, label);
-        _throttledNotify();
-        final out = await _runRouted(call.name, args, convId)
-            .catchError((Object e) => 'Error in ${call.name}: $e');
-        final clipped = out.length <= cfg.maxToolChars ? out : '${out.substring(0, cfg.maxToolChars)}\n...';
-        final res = ChatMessage(id: _uuid.v4(), role: 'tool', toolCallId: call.id, name: call.name, content: clipped);
-        list.add(res);
-        run.wrote.add(res.id);
-        if (run.trail.isNotEmpty) run.trail.last.ended = DateTime.now();
-        await _save(convId, row);
-        await _save(convId, res);
-        _throttledNotify();
-        return clipped;
-      },
-    );
-    final result = await engine.run(system: system, history: history, tools: tools);
-    if (result.stopped == 'steps' || result.stopped == 'continues') {
-      // It hit the step cap (or kept being cut): it used to end right there, silently, and the long task just
-      // stopped. Now the task books its own handoff: the next run picks up where this one left off.
-      await _continueTask(convId, b, run, list, result.stopped);
-    } else if (result.stopped == 'stopped') {
-      final note = ChatMessage(
-        id: _uuid.v4(),
-        role: 'assistant',
-        error: "Today's allowance for me is used up, so I'll pick this up again tomorrow.",
-      )..animateIn = true;
-      list.add(note);
-      run.wrote.add(note.id);
-      await _save(convId, note);
-    } else {
-      // Finished on its own: the next task starts its own continuation count.
-      _contRuns.remove(convId);
-    }
-  }
-
-  /// A run stopped at its step limit (or kept being cut): say so in the chat and arrange the next run, so a long
-  /// task continues instead of stopping mid-flight. A mission continues by itself within minutes (its plan and
-  /// log are on disk); a plain chat task gets one follow-up wake, a few at most per task.
-  Future<void> _continueTask(String convId, Bot b, AgentRun run, List<ChatMessage> list, String why) async {
-    final m = Missions.I.liveOf('bot', b.id);
-    if (m != null && m.on && !m.finished) {
-      m.add('schedule', 'This run hit the step limit; continuing shortly from where it stopped.', who: b.name);
-      await Missions.I.setNext(m, DateTime.now().add(const Duration(minutes: 2)), 'continuing after the step limit', by: 'app');
-      await Missions.I.save(m);
-      return;
-    }
-    final note = ChatMessage(
-      id: _uuid.v4(),
-      role: 'assistant',
-      error: why == 'continues'
-          ? 'My reply hit its length limit. I will go on from where it stopped.'
-          : 'I hit the step limit for this run. I will pick this task up where I left off.',
-    )..animateIn = true;
-    list.add(note);
-    run.wrote.add(note.id);
-    await _save(convId, note);
-    _notify();
-    final n = (_contRuns[convId] ?? 0) + 1;
-    _contRuns[convId] = n;
-    if (n > 3) return;
-    const next = 'Continue the task you were working on in this chat: read your own last messages, then go on from the exact point you stopped. Do not restart it from the beginning.';
-    if (Bots.hasPendingFollowup(b, next, 'work')) return;
-    b.followups.add(BotFollowup('f${DateTime.now().millisecondsSinceEpoch % 1000000}',
-        DateTime.now().add(const Duration(minutes: 3)), next, 'work', local: true));
-    await Bots.I.save();
-    await Bots.I.arm(b);
-  }
-
-  /// The conversation as model messages (OpenAI shape) for a bot turn: the user's lines, the bot's replies, and the
-  /// tool calls with their results. Thinking rows, compact markers and error rows are not part of the model's history.
-  List<Map<String, dynamic>> _botHistory(List<ChatMessage> msgs) {
-    final out = <Map<String, dynamic>>[];
-    for (final m in msgs) {
-      if (AppState.isCompactMark(m) || m.name == 'reasoning' || m.error != null) continue;
-      if (m.role == 'user') {
-        if (m.content.trim().isNotEmpty) out.add({'role': 'user', 'content': m.content});
-      } else if (m.role == 'assistant') {
-        final calls = m.toolCalls ?? const <ToolCall>[];
-        if (calls.isNotEmpty) {
-          out.add({
-            'role': 'assistant',
-            'content': m.content,
-            'tool_calls': [for (final c in calls) c.toJson()],
-          });
-        } else if (m.content.trim().isNotEmpty) {
-          out.add({'role': 'assistant', 'content': m.content});
-        }
-      } else if (m.role == 'tool') {
-        out.add({'role': 'tool', 'tool_call_id': m.toolCallId ?? '', 'name': m.name ?? '', 'content': m.content});
-      }
-    }
-    if (out.length <= 80) return out;
-    // Keep the newest rows, but never start on a tool result: a tool row must follow the assistant call it answers.
-    var start = out.length - 80;
-    while (start < out.length && out[start]['role'] == 'tool') {
-      start++;
-    }
-    return out.sublist(start);
-  }
-
-  /// A tool call's arguments as a map (a model can send malformed JSON; the tool then sees none).
-  Map<String, dynamic> _botArgs(String raw) {
-    try {
-      final v = jsonDecode(raw);
-      return v is Map<String, dynamic> ? v : <String, dynamic>{};
-    } catch (_) {
-      return <String, dynamic>{};
     }
   }
 
@@ -924,7 +634,6 @@ extension AppStateAgentRunner on AppState {
   Future<void> _ocShowVisuals(String convId, OpenCodeTurn turn, List<ChatMessage> list, Map<String, ChatMessage> shown, AgentRun run, DateTime began) async {
     try {
       final ws = await AgentTools.workspaceDir();
-      final bot = Bots.I.byConv(convId);
       final calls = <(String, Map<String, dynamic>)>[];
       final outs = <String>[];
       for (final p in turn.parts.values) {
@@ -941,11 +650,8 @@ extension AppStateAgentRunner on AppState {
         workspace: ws,
         calls: calls,
         toolOutputs: outs,
-        // Files a script made: a bot's turn looks in its own folder only; the owner's chat skips the bots' and teams'
-        // folders, which other turns write to meanwhile.
-        made: bot == null
-            ? await TurnVisuals.madeSinceAsync(Directory(ws), began, skip: const {'bots', 'teams'})
-            : await TurnVisuals.madeSinceAsync(Directory('$ws/${Bots.botFolder(bot)}'), began),
+        // Files a script made: the chat skips the bots' and teams' folders, which other turns write to meanwhile.
+        made: await TurnVisuals.madeSinceAsync(Directory(ws), began, skip: const {'bots', 'teams'}),
       );
       if (cards.isEmpty) return;
       if (answer.id.isNotEmpty) {
@@ -961,288 +667,29 @@ extension AppStateAgentRunner on AppState {
     }
   }
 
-  /// Runs a Telesia tool for the chat [conv] its call came from. A team member's part runs under the route key
-  /// `team:<team>:<bot>`: its own bot tools act on that bot, and team_assign reaches the lead's job.
+  /// Runs a Telesia tool for the chat [conv] its call came from.
   Future<String> _runRouted(String name, Map<String, dynamic> args, String? conv) async {
     if (ScreenLease.drives(name)) {
       final who = conv ?? currentId ?? '';
-      final busy = screen.take(who, label: _screenLabel(who));
+      final busy = screen.take(who, label: 'Telesia');
       if (busy != null) return busy;
     }
-    if (TeamKey.isKey(conv)) {
-      final bot = Bots.I.byConv(conv);
-      if (bot == null) return 'Error: this team member is gone.';
-      if (name == TeamRun.assignName) {
-        final h = _teamAssign[conv];
-        if (h == null) return 'Error: team_assign works only while you lead a team job.';
-        return h('${args['member'] ?? ''}', '${args['ask'] ?? ''}');
-      }
-      if (name == TeamRun.taskName) return _teamTask(bot, args);
-      // Everything runs under the team key itself (bots team audit 2026-11-04): it acts as the member (Bots.byConv
-      // reads the key), its approval cards and asks go to the team, its browser jobs and screen steps belong to the
-      // team work. It used to run as the member's private chat, so cards, browser results and "working" lines of team
-      // work showed up in the bot's 1:1 conversation with the owner.
-      return runToolWithApproval(name, args, convId: conv);
-    }
-    if (name == TeamRun.assignName) return 'Error: team_assign works only while you lead a team job.';
-    if (name == TeamRun.taskName) return _teamTask(Bots.I.byConv(conv), args);
     return runToolWithApproval(name, args, convId: conv ?? currentId);
   }
 
-  String _screenLabel(String who) {
-    if (who.startsWith('team:')) return Bots.I.byId(who.split(':').last)?.name ?? 'a team member';
-    return Bots.I.byConv(who)?.name ?? 'Telesia';
-  }
-
-  /// team_task: a team's lead gives its team a job (from a routine, a follow-up, or the owner asking in its chat).
-  Future<String> _teamTask(Bot? lead, Map<String, dynamic> args) async {
-    if (lead == null) return 'Error: team_task works only for a bot that leads a team.';
-    final name = '${args['team'] ?? ''}'.trim().toLowerCase();
-    final task = '${args['task'] ?? ''}'.trim();
-    if (task.isEmpty) return 'Error: give the task.';
-    final led = Offices.I.offices.where((o) => o.chiefId == lead.id).toList();
-    final o = led.where((o) => o.name.toLowerCase() == name).firstOrNull ?? (led.length == 1 && name.isEmpty ? led.first : null);
-    if (o == null) {
-      return led.isEmpty
-          ? 'Error: ${lead.name} leads no team.'
-          : 'Error: no team named "$name". Teams ${lead.name} leads: ${led.map((o) => o.name).join(', ')}.';
-    }
-    return TeamRun.I.startJob(o, task);
-  }
-
-  /// One opencode turn for a team member or lead, or one office job, in a fresh session that is deleted afterwards
-  /// (nothing piles up, and no member sees another's session or its own private chat's). [key] ([TeamKey]) routes its
-  /// Telesia tool calls, approval cards and asks; [assign] is the lead's hand-off. Returns the answer text; throws when
-  /// the turn failed.
-  ///
-  /// Nothing of it is written to the bot's private chat: the caller posts the result in the team chat (owner
-  /// 2026-11-04: team work shows only in the team chat). Turns run side by side with no cap: each has its own session.
-  ///
-  /// [background]: bills to the bots' share (default); an office reply to the owner's own message is foreground.
-  /// [office]: an office job of that office (its office tools are offered). [onStatus]: the live line ("Searching
-  /// the web") for the team chat.
-  Future<String> teamTurn(Bot b, String key, String system, String task,
-      {bool Function()? stopped,
-      Future<String> Function(String member, String ask)? assign,
-      int maxSteps = 40,
-      bool background = true,
-      String? office,
-      String? officeJob,
-      void Function(String line)? onStatus}) async {
-    // The team chat's live line for this bot ("Nova is working…" / "Nova is typing…") while the turn runs, and its
-    // small issue line ("Nova · rate limit") when it fails (owner 2026-11-04). Team keys only: never a private chat.
-    TeamStatus.I.begin(key);
-    try {
-      return await _teamTurn(b, key, system, task,
-          stopped: stopped,
-          assign: assign,
-          maxSteps: maxSteps,
-          background: background,
-          office: office,
-          officeJob: officeJob,
-          onStatus: onStatus);
-    } catch (e) {
-      TeamStatus.I.fail(key, e);
-      rethrow;
-    } finally {
-      TeamStatus.I.end(key);
-    }
-  }
-
-/// One bot's part of a team's work, on Telesia's own bot engine (owner 2026-11-07): opencode is reserved for the
-  /// owner's chat. The turn is the same loop as a bot's own chat ([BotAgentEngine]), but it writes no chat rows: its
-  /// team key is no conversation, and only its answer is posted to the team chat by its caller. Its own BYOK model
-  /// answers when it can take tools; otherwise Telesia's office lane does. Every tool is called by name through the
-  /// app's router under [key] (team_assign, team_task, the office tools and the bot's own).
-  Future<String> _teamTurn(Bot b, String key, String system, String task,
-      {bool Function()? stopped,
-      Future<String> Function(String member, String ask)? assign,
-      int maxSteps = 40,
-      bool background = true,
-      String? office,
-      String? officeJob,
-      void Function(String line)? onStatus}) async {
-    SaveGuard.I.newTurn(key);
-    // The model this turn runs on, kept for the debug hook and the BYOK key rotation (tests read it).
-    final laneModel = OcLane.pick(background: background, officeWork: true, botModel: b.model);
-    final dbg = AppState.debugTeamTurn;
-    if (dbg != null) return dbg(b, key, system, task, model: laneModel, background: background, officeJob: officeJob);
-    final model = BotBrowserModel.of(b, telesiaRef);
-    final own = model.byok;
-    final telesia = model.telesia ?? telesiaRef;
-    // Never silently moved onto Telesia's model: say so once (owner 2026-11-08).
-    if (own == null && (OcLane.botModelUnavailable(b.model) || model.note.isNotEmpty)) {
-      Bots.I.noteModelUnavailable(b, 'I could not use your chosen model (${b.model}); this team turn ran on Telesia\'s model. ${model.note}');
-    }
-    // Answering the owner in the team chat is the owner's own conversation; the rest is office work on the bots'
-    // share (the same lane opencode's office provider billed to).
-    final source = background ? UsageSource.office : UsageSource.agent;
-    // Long work (a build, a research pass) needs room: an hour, and a mission's own 90-minute window bounds it.
-    final until = DateTime.now().add(const Duration(minutes: 60));
-    var over = false;
-    var timedOut = false;
-    // The turn is over: the owner stopped the team, or it ran out of time. Also the predicate a browser or media job
-    // under this key reads to end with it.
-    bool dead() {
-      if (over || (stopped?.call() ?? false)) return true;
-      if (DateTime.now().isAfter(until)) {
-        timedOut = true;
-        return true;
-      }
-      return false;
-    }
-
-    final outs = <String>[];
-    var lastCut = false;
-    final run = AgentRun(convId: key, side: true, title: _shortTitle(task));
-    try {
-      await ensureMcpTools().catchError((Object _) {});
-      if (assign != null) _teamAssign[key] = assign;
-      if (office != null) _officeCtx[key] = office;
-      if (officeJob != null) ocOfficeJob[key] = officeJob;
-      teamLive[key] = dead;
-      final cfg = BotAgentConfig(
-        botId: b.id,
-        name: b.name,
-        folder: Bots.botFolder(b),
-        maxSteps: maxSteps.clamp(6, 80).toInt(),
-        // A team's hand-offs do not depend on each other: run them at the same time (owner 2026-11-08).
-        parallelTools: true,
-      );
-      final tools = AppState._capTools(_mcpTools(key)) ?? const <Map<String, dynamic>>[];
-      final engine = BotAgentEngine(
-        config: cfg,
-        mustAct: true,
-        cancelled: dead,
-        // Nobody is watching: the bot's own allowance (and its team mission's) stops office work between steps. A
-        // bot on its own key is not billed by Telesia, so that allowance never cuts its own-model work.
-        stop: () => background &&
-            own == null &&
-            (b.overBudget || (office != null && (Missions.I.leftFor('team', office) ?? 1) == 0)),
-        onStep: (r) {
-          if (r.tokens <= 0) return;
-          // Its Telesia allowance counts the Telesia lane only; on its own key it is not billed by Telesia.
-          if (own == null) b.addTokens(r.tokens);
-          if (office != null) Missions.I.addTokens('team', office, r.tokens);
-          unawaited(Bots.I.save());
-        },
-        step: (messages, defs) async {
-          TeamStatus.I.phase(key, TeamPhase.working);
-          final asst = ChatMessage(id: _uuid.v4(), role: 'assistant', streaming: true);
-          final LlmResult r;
-          final pick = own;
-          if (pick != null) {
-            // The owner's own provider, straight from the phone (an OpenAI-shaped tool call).
-            r = await BotBrowserModel.byokStep(pick, messages, defs);
-            asst.content = r.content;
-          } else {
-            r = await _streamResilient(
-              run: run,
-              route: telesia,
-              payload: messages,
-              tools: defs,
-              asst: asst,
-              cancelled: dead,
-              backgroundOverride: background,
-              sourceOverride: source,
-            );
-          }
-          lastCut = r.cutOff;
-          if (asst.content.trim().isNotEmpty) {
-            TeamStatus.I.phase(key, TeamPhase.typing);
-            onStatus?.call('Writing');
-          }
-          return r;
-        },
-        runTool: (call) async {
-          final args = _botArgs(call.arguments);
-          final label = stepLabel(call.name, args);
-          TeamStatus.I.phase(key, TeamPhase.working);
-          onStatus?.call(label);
-          final out = await _runRouted(call.name, args, key)
-              .catchError((Object e) => 'Error in ${call.name}: $e');
-          outs.add(out);
-          return out.length <= cfg.maxToolChars ? out : '${out.substring(0, cfg.maxToolChars)}\n...';
-        },
-      );
-      try {
-        final result = await engine.run(system: system, history: [
-          {'role': 'user', 'content': task},
-        ], tools: tools);
-        if (timedOut) throw OpenCodeError('${b.name} ran out of time (60 min).');
-        if (result.stopped == 'cancelled' || (stopped?.call() ?? false)) return '';
-        if (result.stopped == 'stopped') {
-          // Stopped mid-turn by the bot's own daily budget: it keeps what it wrote, and the team chat says why.
-          TeamStatus.I.fail(key, '${b.name} used today\'s token budget. You can raise it in their settings.');
-          if (!b.journal.any((e) => e.kind == 'budget' && DateTime.now().difference(e.at).inHours < 20)) {
-            b.log('budget', 'Stopped work: today\'s token budget is used up');
-            unawaited(Bots.I.save());
-          }
-        }
-        // Pictures, video and sound the member made with media_generate show under its reply in the team chat.
-        final made = MediaGen.cardsFromOutputs(outs);
-        // Still cut after every continuation: the team chat says so instead of the part looking finished.
-        var answer = result.reply;
-        if (lastCut && answer.isNotEmpty) answer = '$answer\n\n_(${ReplyContinuation.cutNote})_';
-        if (result.stopped == 'steps' && answer.isNotEmpty) answer = '$answer\n\n_(Stopped at this run step limit: the next run continues from here.)_';
-        return TurnVisuals.attach(answer.trim(), made);
-      } catch (e) {
-        // A BYOK key refused or out of quota: the provider's next key takes over for the next turn.
-        final pick = own;
-        if (pick != null) await ByokStore.I.rotateAfter(pick.provider.id, '$e');
-        rethrow;
-      }
-    } finally {
-      over = true;
-      screen.release(key);
-      // Its screen steps (phone, browser) were owned by its key: the task bubble lets go of them now.
-      TaskBubble.I.runEnded(key);
-      if (identical(teamLive[key], dead)) teamLive.remove(key);
-      if (assign != null && identical(_teamAssign[key], assign)) _teamAssign.remove(key);
-      if (office != null) _officeCtx.remove(key);
-      if (officeJob != null) ocOfficeJob.remove(key);
-      if (background) unawaited(Cloud.refreshStatus());
-      // The team's waiting approval cards of this work go with it (they live under its key).
-      unawaited(Offices.I.expireFor(key));
-    }
-  }
-
-  /// An opencode permission or question from team work ([key]): asked in the team, never in the member's private
-  /// chat. A permission becomes the team's approval card (team chat line, approvals inbox, notification); a question
-  /// from opencode's question tool has nobody to answer it there, so it is skipped and the member carries on.
-  Future<String?> _teamPermission(String key, String title, String prompt, List<String> options) async {
-    final b = Bots.I.byConv(key);
-    if (b == null) return null;
-    final isPermission = options.contains(OpenCodeAsks.allow) && options.contains(OpenCodeAsks.deny);
-    if (!isPermission) return null;
-    final o = Offices.I.byId(TeamKey.officeOf(key));
-    final req = ActionRequest(title: title, body: prompt, detail: prompt);
-    final ok = await _askApproval(b, o, req, tool: 'opencode', convId: key);
-    return ok ? OpenCodeAsks.allow : OpenCodeAsks.deny;
-  }
-
-  /// A background turn stopped by [OcBgGuard] (owner 2026-11-03). `paused`: the bots' share is used up today, so
-  /// later wakes wait for tomorrow (Cloud.markBackgroundPaused) and the turn ends on the allowance message (a wake's
-  /// outcome reads it as 'credit': one quiet note, no retry). `budget`: the bot's own budget ran out mid-turn; it
-  /// keeps what it wrote and notes it once.
-  void _ocBgStopped(String? why, OpenCodeTurn turn, Bot? b) {
+  /// A background turn stopped by [OcBgGuard] (owner 2026-11-03). `paused`: the background share is used up today, so
+  /// later runs wait for tomorrow (Cloud.markBackgroundPaused) and the turn ends on the allowance message.
+  void _ocBgStopped(String? why, OpenCodeTurn turn) {
     if (why == OcBgGuard.paused) {
       Cloud.markBackgroundPaused();
       turn.error = '${AppState.bgPausedText}.';
-      if (b != null) _notePaused(b);
-    } else if (why == OcBgGuard.budget && b != null) {
-      if (!b.journal.any((e) => e.kind == 'budget' && DateTime.now().difference(e.at).inHours < 20)) {
-        b.log('budget', 'Stopped work: today\'s token budget is used up');
-        unawaited(Bots.I.save());
-      }
     } else if (why == OcBgGuard.credit) {
       // The whole daily allowance is used up (bug audit 2026-11-07): one clear line instead of opencode retrying a
       // refused call until the turn times out.
       turn.error = 'You\'ve used today\'s allowance. It refreshes tomorrow.';
-      if (b != null) _notePaused(b);
     } else if (why == OcBgGuard.stuck) {
-      // A provider that keeps refusing (one call was retried 82 times): stop with a line that reads as "busy", so a
-      // bot's wake is retried later and the owner's chat is not left on "retrying".
+      // A provider that keeps refusing (one call was retried 82 times): stop with a line that reads as "busy", so the
+      // owner's chat is not left on "retrying".
       turn.error = 'The model provider is busy and kept failing. Nothing you wrote was lost; try again in a few minutes.';
     }
   }
@@ -1306,35 +753,23 @@ extension AppStateAgentRunner on AppState {
     return null;
   }
 
-  /// A run ended: what the old runner's end-of-task step did for background work (it went with the old runner on
-  /// 2026-11-02 and nothing replaced it). Without it a bot's wake never got its outcome (no @note/@message/@call, a
-  /// silent check-in's rows stayed), its wake mark stayed set so every later wake of that bot was put off for good
-  /// ("busy", come back in 15 minutes), an office job waited on a reply that never came, and the "working" notice
-  /// stayed on (bots leak audit, 2026-11-03).
+  /// A run ended: Telesia's scheduled task, or an answer to a notification reply, ends with its own notification.
   void _ocRunEnded(String convId, List<ChatMessage> list, AgentRun run) {
     final scheduled = _scheduledConvs.remove(convId);
     final fromNote = _notifReplyConvs.remove(convId);
     _notifyConvs.remove(convId);
-    // A task the agent handed to a bot reports back in the chat that asked (BotAssign): "<Bot> finished: ...".
-    final assignedBotId = Bots.I.byConv(convId)?.id;
-    final assigned = assignedBotId == null ? null : BotAssign.back.remove(assignedBotId);
-    if (assigned != null && !run.cancelled) {
-      final botReply = OcRunEnd.replyOf(list, run.wrote).trim();
-      unawaited(_sayIn(assigned.owner, '${assigned.name} finished: ${botReply.isEmpty ? 'done.' : botReply}'));
-    }
     // The owner is away and waits on this: Telesia's own scheduled task, or an answer to a notification reply. It ends
     // with its own notification: who it is from and a short summary of the result (owner 2026-11-05).
     try {
-      _notifyRunEnd(convId, list, run, scheduled: scheduled && !Bots.I.isBotConv(convId), fromNote: fromNote);
+      _notifyRunEnd(convId, list, run, scheduled: scheduled, fromNote: fromNote);
     } catch (_) {}
     if (!runs.any((r) => !r.side) && !(TelegramBridge.I.on && TelegramBridge.I.paired && !appVisible)) {
       unawaited(SystemBridge.I.keepAlive(false));
     }
     final done = _doneCbs.remove(convId);
-    _botWakeConvs.remove(convId);
     if (done == null || run.cancelled) return;
     final reply = OcRunEnd.replyOf(list, run.wrote);
-    if (!Bots.I.isBotConv(convId) && (reply == 'NO_CHANGE' || (reply.contains('NO_CHANGE') && reply.length < 40))) {
+    if (reply == 'NO_CHANGE' || (reply.contains('NO_CHANGE') && reply.length < 40)) {
       // A watcher found nothing new: stay quiet and leave no clutter behind (as before).
       unawaited(deleteConversation(convId));
       return;

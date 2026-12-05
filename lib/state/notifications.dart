@@ -4,12 +4,6 @@
 part of '../app_state.dart';
 
 extension AppStateNotifications on AppState {
-  /// The notification slot of a bot's messages (one per bot: a new message replaces the last).
-  static int botNoteId(Bot b) => 9200 + (b.id.hashCode % 500).abs();
-
-  /// The slot of a team's conversation (one per team).
-  static int teamNoteId(Office o) => 9700 + (o.id.hashCode % 200).abs();
-
   /// The slot of Telesia's own result for a chat.
   static int agentNoteId(String convId) => 9400 + (convId.hashCode % 190).abs();
 
@@ -23,27 +17,6 @@ extension AppStateNotifications on AppState {
     unawaited(NotifCenter.I.record(from: from, title: title, body: body, payload: payload, muted: d == NotifDecision.quiet));
     return d == NotifDecision.show;
   }
-  /// A bot's message: its name, its face, a 1-3 line summary of [text] and an inline Reply into its private chat.
-  /// [summarize] false: [text] is already one plain line (a missed call, a pause note).
-  Future<void> _notifyBot(Bot b, String text, {bool reply = true, bool summarize = true, int? id, bool high = false}) async {
-    final body = summarize ? NotifText.summary(text, fallback: text.trim().split('\n').first) : text.trim();
-    if (body.isEmpty) return;
-    final face = NotifFace.ofBot(b.id, b.name, b.look);
-    final title = NotifText.title(NotifFrom.bot, bot: b.name);
-    final payload = b.convId.isEmpty ? 'botchat/${b.id}' : 'conv/${b.convId}';
-    if (!_noteAllowed(NotifFrom.bot, urgent: high, title: title, body: body, payload: payload)) return;
-    await SystemBridge.I.notifyFrom(
-        id: id ?? botNoteId(b),
-        channel: NotifChannels.bots,
-        title: title,
-        body: body,
-        payload: payload,
-        reply: reply && b.convId.isNotEmpty,
-        initial: face.initial,
-        color: face.color,
-        high: high);
-  }
-
   /// Telesia's own result for [convId] ("Telesia", red), with a Reply into that chat. Nothing when the reply says
   /// nothing (a watcher's NO_CHANGE, an empty run).
   Future<void> _notifyAgent(String convId, String reply, {String task = '', bool failed = false}) async {
@@ -63,30 +36,8 @@ extension AppStateNotifications on AppState {
         color: NotifFace.agentAccent);
   }
 
-  /// A team post for the owner: "<Team>" with "<Bot>: message" in the team's conversation. [needs]: a "[needs you]"
-  /// post or a question for the owner (pops up, and quiet hours do not hold it). Nothing while the owner looks at
-  /// that team.
-  Future<void> _officeNotify(Office o, Bot b, String text, {bool needs = false}) async {
-    if (appVisible && viewingOffice == o.id) return;
-    final body = NotifText.summary(text, max: 200, lines: 2, fallback: text.trim());
-    if (body.isEmpty) return;
-    final face = NotifFace.ofBot(b.id, b.name, b.look);
-    final team = NotifText.title(NotifFrom.team, team: o.name);
-    final payload = 'office/${o.id}';
-    if (!_noteAllowed(NotifFrom.team, urgent: needs, title: team, body: '${b.name}: $body', payload: payload)) return;
-    await SystemBridge.I.notifyTeam(
-        id: teamNoteId(o),
-        teamId: o.id,
-        team: team,
-        sender: b.name,
-        text: body,
-        initial: face.initial,
-        color: face.color,
-        needs: needs);
-  }
-
   /// A run ended that someone away from the screen is waiting on: Telesia's own scheduled task, or an answer to a
-  /// reply typed in a notification (to Telesia or to a bot). Bot wakes report through their own outcome.
+  /// reply typed in a notification.
   void _notifyRunEnd(String convId, List<ChatMessage> list, AgentRun run, {required bool scheduled, required bool fromNote}) {
     if (run.cancelled) return;
     // Every finished task reports (owner 2026-12-04): the only suppression is when the user is looking at that exact
@@ -94,24 +45,44 @@ extension AppStateNotifications on AppState {
     if (appVisible && currentId == convId) return;
     final reply = OcRunEnd.replyOf(list, run.wrote);
     final failed = reply.isEmpty && list.any((m) => run.wrote.contains(m.id) && (m.error?.isNotEmpty ?? false));
-    final bot = Bots.I.byConv(convId);
-    if (bot != null) {
-      if (!fromNote) return;
-      final text = BotOutcome.visible(reply);
-      if (text.isEmpty) return;
-      unawaited(_notifyBot(bot, text));
-      return;
-    }
     final title = conversations.where((c) => c.id == convId).firstOrNull?.title ?? '';
     unawaited(_notifyAgent(convId, reply, task: title.replaceFirst(RegExp(r'^(Scheduled|Watching):\s*'), ''), failed: failed));
+  }
+
+  /// A reply typed in a notification: it is sent as a message in that chat and its answer comes back as a
+  /// notification when the run ends (owner 2026-11-05). Only `conv/` payloads carry a chat now.
+  Future<void> _notificationReply(String to, String text) async {
+    final t = text.trim();
+    if (t.isEmpty) return;
+    final r = NotifRoute.parse(to);
+    if (r == null) return;
+    final convId = r.id;
+    var list = _lists[convId];
+    if (list == null) {
+      if (convId == currentId) {
+        list = messages;
+      } else {
+        try {
+          list = await repo.listMessages(convId);
+        } catch (_) {
+          return;
+        }
+      }
+      _lists[convId] = list;
+    }
+    final m = ChatMessage(id: _uuid.v4(), role: 'user', content: t);
+    list.add(m);
+    try {
+      await repo.insertMessage(convId, m);
+    } catch (_) {}
+    _notifReplyConvs.add(convId);
+    unawaited(SystemBridge.I.keepAlive(true, text: 'Telesia · Your reply'));
+    unawaited(_runAgent(convId));
   }
 
   @visibleForTesting
   void notifyRunEndForTest(String convId, List<ChatMessage> list, AgentRun run, {bool scheduled = false, bool fromNote = false}) =>
       _notifyRunEnd(convId, list, run, scheduled: scheduled, fromNote: fromNote);
-
-  @visibleForTesting
-  Future<void> officeNotifyForTest(Office o, Bot b, String text, {bool needs = false}) => _officeNotify(o, b, text, needs: needs);
 
   @visibleForTesting
   void ocRunEndedForTest(String convId, List<ChatMessage> list, AgentRun run) => _ocRunEnded(convId, list, run);

@@ -298,23 +298,12 @@ void main() {
       expect(File('lib/services/opencode.dart').readAsStringSync(), contains('...startLimits(ByokOpencode.maxOutputOf(ByokStore.I)),'));
     });
 
-    test('chat and team turns continue a cut reply; a team continues in the bot engine now', () {
+    test('the owner\'s chat continues a cut reply', () {
       final r = File('lib/state/agent_runner.dart').readAsStringSync();
       // The owner's chat: its opencode session is continued.
       expect(RegExp(r'turn\.beginContinue\(\);').allMatches(r).length, 1);
       expect(RegExp(r"oc\.prompt\((session|s), \[\{'type': 'text', 'text': ReplyContinuation\.prompt\}\]").allMatches(r).length, 1);
       expect(r, contains('turn.leftCut'));
-      // A bot's and a team's turn (owner 2026-11-07): the bot engine continues a cut reply itself (maxContinues).
-      expect(r, contains('BotAgentEngine('));
-    });
-
-    test('team answers and bot consults are no longer capped at 1,200-2,000 tokens, and continue', () {
-      final b = File('lib/state/bots_controller.dart').readAsStringSync();
-      expect(b, contains('{int maxTokens = OutputLimits.answer}'));
-      expect(RegExp(r'continues: ReplyContinuation\.maxContinues').allMatches(b).length, 2);
-      final t = File('lib/services/team_run.dart').readAsStringSync();
-      expect(t, isNot(contains('maxTokens: 2000')));
-      expect(t, isNot(contains('maxTokens: 1500')));
     });
   });
 }

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../services/bots.dart';
 import '../services/skill_library.dart';
 import '../widgets/motion.dart';
 import '../theme.dart';
@@ -22,7 +21,7 @@ class _SkillLibraryScreenState extends State<SkillLibraryScreen> {
   String _q = '';
   String _cat = 'All';
 
-  String get _who => widget.target == SkillLibrary.agent ? 'Telesia' : (Bots.I.byId(widget.target)?.name ?? 'this bot');
+  String get _who => 'Telesia';
 
   @override
   void initState() {
@@ -149,10 +148,6 @@ class _SkillLibraryScreenState extends State<SkillLibraryScreen> {
                   child: Text(SkillLibrary.I.has(widget.target, s.id) ? 'Remove from $_who' : 'Add to $_who'),
                 ),
               ),
-              if (widget.target == SkillLibrary.agent && Bots.I.hired.isNotEmpty) ...[
-                const SizedBox(width: 10),
-                OutlinedButton(onPressed: () => _giveToBot(ctx, s), child: const Text('Give to a bot')),
-              ],
             ]),
             const SizedBox(height: 18),
             FutureBuilder<String?>(
@@ -172,29 +167,4 @@ class _SkillLibraryScreenState extends State<SkillLibraryScreen> {
     );
   }
 
-  Future<void> _giveToBot(BuildContext context, LibSkill s) async {
-    final bots = Bots.I.hired.toList();
-    final id = await showModalBottomSheet<String>(
-      sheetAnimationStyle: SubMotion.sheet,
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: ListView(shrinkWrap: true, children: [
-          for (final b in bots)
-            ListTile(
-              title: Text(b.name),
-              subtitle: Text(b.role),
-              trailing: SkillLibrary.I.has(b.id, s.id) ? const Icon(Icons.check_rounded) : null,
-              onTap: () => Navigator.pop(ctx, b.id),
-            ),
-        ]),
-      ),
-    );
-    if (id == null) return;
-    if (SkillLibrary.I.has(id, s.id)) return;
-    final e = await SkillLibrary.I.install(id, s.id);
-    if (mounted) {
-      ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content: Text(e ?? '${Bots.I.byId(id)?.name} has "${s.name}" now.')));
-    }
-  }
 }

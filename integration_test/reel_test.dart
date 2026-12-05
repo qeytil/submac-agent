@@ -4,12 +4,8 @@
 // adb screenrecord films the whole run. Never part of the normal test run.
 import 'package:agent/app_state.dart';
 import 'package:agent/main.dart' as app;
-import 'package:agent/screens/approvals_screen.dart';
-import 'package:agent/screens/bot_store_screen.dart';
-import 'package:agent/screens/bots_screen.dart';
 import 'package:agent/screens/connectors_screen.dart';
 import 'package:agent/screens/files_screen.dart';
-import 'package:agent/screens/hire_screen.dart';
 import 'package:agent/screens/inbox_screen.dart';
 import 'package:agent/screens/library_screen.dart';
 import 'package:agent/screens/live_screen.dart';
@@ -124,9 +120,6 @@ void main() {
         await wait(1200);
       });
       await screen('20_${t}_apps', const ConnectorsScreen(), scrolls: 3);
-      await screen('21_${t}_team', const BotsScreen());
-      await screen('22_${t}_botstore', const BotStoreScreen(), scrolls: 2);
-      await screen('23_${t}_hire', const HireScreen());
       await screen('24_${t}_skills', const SkillsScreen());
       await screen('25_${t}_skilllibrary', const SkillLibraryScreen(), scrolls: 2);
       await screen('26_${t}_scheduled', const ScheduledScreen(), scrolls: 0);
@@ -138,10 +131,8 @@ void main() {
       await screen('32_${t}_whatsapp', const WhatsAppScreen());
       await screen('34_${t}_phone', const SystemPermissionsScreen());
       await screen('36_${t}_inbox', const InboxScreen(), scrolls: 0);
-      await screen('37_${t}_approvals', const ApprovalsScreen(), scrolls: 0);
       await screen('38_${t}_logins', const LoginsScreen(), scrolls: 0);
       await screen('39_${t}_privacy', const PrivacyScreen(), scrolls: 0);
-      await screen('40_${t}_instructions', const CustomInstructionsScreen(), scrolls: 0);
     }
 
     // 3) Real chats with the cloud model: typed in the composer, then sent, then the answer as it lands.

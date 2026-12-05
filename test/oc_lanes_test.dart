@@ -116,23 +116,6 @@ void main() {
     final oc = File('android_native/OpenCode.kt').readAsStringSync();
     final engine = File('lib/services/opencode.dart').readAsStringSync();
 
-    test('chat turns pick their lane from the bot-wake rules; team turns are background office work (an owner\'s reply in the team chat is foreground)', () {
-      expect(runner, contains('final bg = _backgroundLane(convId);'));
-      expect(runner, contains('model: laneModel'));
-      // The owner's chat runs on opencode: its opening prompt, a steering message sent while it works, and its
-      // continue-after-a-length-cut prompt. A bot's and a team's turn no longer use opencode (owner 2026-11-07);
-      // their cut replies are continued by the bot engine.
-      expect(RegExp(r'oc\.prompt\(').allMatches(runner).length, 4);
-      expect(RegExp(r'oc\.prompt\([^;]*model: laneModel').allMatches(runner).length, 4, reason: 'every prompt names its lane');
-      expect(runner, contains('OcLane.pick(background: background, officeWork: true, botModel: b.model)'));
-      expect(runner, contains('bool background = true,'), reason: 'team work is background unless the caller says otherwise');
-      // Office jobs: only answering the owner's own message in the team chat is foreground (owner 2026-11-03).
-      expect(File('lib/state/bots_controller.dart').readAsStringSync(), contains("background: j.kind != 'reply',"));
-      // Owner 2026-11-07: the hardcoded account-wide share gate is gone for bot work; the server's refusal is the
-      // backstop and is still recorded when a background turn ends on it.
-      expect(runner, isNot(contains('Cloud.background.value.pausedNow')));
-      expect(runner, contains('Cloud.markBackgroundPaused()'));
-    });
 
     test('the engine writes one provider per lane; the proxy turns the lane path into the background header', () {
       expect(engine, contains("'providers': OcLane.providers()"));

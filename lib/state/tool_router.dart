@@ -5,20 +5,11 @@ part of '../app_state.dart';
 extension AppStateTools on AppState {
   void _wireBrowserJobs() {
     final j = BrowserJobs.I;
-    // A bot's browser task thinks on the bot's own model (owner 2026-11-07, BotBrowserModel); Telesia's on Telesia's.
-    j.botOf = (convId) => Bots.I.byConv(convId)?.id ?? '';
     // With no screen (started by an alarm, or Telesia in the background) the browser opens off-screen web views, and
-    // falls back to read-only page reads when those cannot start (owner 2026-11-07, docs/bot-autonomy.md).
+    // falls back to read-only page reads when those cannot start (owner 2026-11-07).
     BrowserAgent.noScreen = () => headless || !appVisible;
     j.llm = (job, payload, tools) async {
-      final pick = BotBrowserModel.of(job.botId.isEmpty ? null : Bots.I.byId(job.botId), telesiaRef);
-      final own = pick.byok;
-      if (own != null) {
-        final msgs = pick.sees ? payload : BotBrowserModel.withoutImages(payload);
-        // On the owner's own key: not billed by Telesia, so it does not count toward the bot's Telesia allowance.
-        return await BotBrowserModel.byokStep(own, msgs, tools);
-      }
-      final route = pick.telesia ?? telesiaRef;
+      final route = telesiaRef;
       final run = _jobRuns[job.id] ??= AgentRun(convId: job.convId, side: true, title: 'Browser');
       run.cancelled = job.cancelled;
       job.steerHook = () => run.client?.cancelForSteer();
@@ -84,9 +75,6 @@ extension AppStateTools on AppState {
       for (final job in BrowserJobs.I.jobs) {
         if (job.live || job.reported) continue;
         job.reported = true;
-        // Team work's browser jobs report to the team turn that started them, never into a chat or a notification
-        // of their own (they used to report in the member's private chat).
-        if (TeamKey.isKey(job.convId)) continue;
         final waiting = runs.any((r) => r.convId == job.convId && !r.side);
         if (!waiting) {
           final msg = switch (job.status) {
@@ -158,52 +146,25 @@ extension AppStateTools on AppState {
     return runGated(g, name, args, callId: callId, convId: convId);
   }
 
-  /// Decides, without running anything, what a tool call needs: refused outright (a bot's switched-off power, an app
-  /// it was not given, a read-only app), the user's OK first (an [ToolGate.ask] the approval card shows), or nothing.
+  /// Decides, without running anything, what a tool call needs: refused outright (a read-only app), the user's OK
+  /// first (an [ToolGate.ask] the approval card shows), or nothing.
   Future<ToolGate> toolGate(String name, Map<String, dynamic> args, String? convId) async {
-    final scoped = Bots.I.byConv(convId);
-    if (scoped != null && !BotPowers.allowed(scoped.effectiveOff, name)) {
-      if (scoped.sandbox && BotPowers.allowed(scoped.powersOff, name)) {
-        return ToolGate.blocked('Not allowed: ${scoped.name}\'s knowledge sandbox is on, so there is no web or browser. Answer only from your '
-            'knowledge (knowledge_search), or say plainly that it is not in what you were given.');
-      }
-      return ToolGate.blocked('Not allowed: the owner switched off "${BotPowers.labels[BotPowers.groupOf(name)]}" for ${scoped.name}. '
-          'Do not try it another way. Say what you would need, or hand it to someone who can.');
-    }
-    if (scoped != null && !_botAppOk(scoped, name, args)) {
-      final need = Bots.I.appsNeeded(scoped).map((a) => a.name).join(', ');
-      return ToolGate.blocked('Not set up: this app is not one of ${scoped.name}\'s apps${need.isEmpty ? '' : ' (still to connect: $need)'}. '
-          'Do not try it another way. Tell the owner in one line which app you need and that they can add or connect it in your settings > Apps.');
-    }
     // Read-only apps (plan 4): a change is refused outright, even with Full access on.
     final roMsg = _readOnlyBlock(name, args);
     if (roMsg != null) return ToolGate.blocked(roMsg);
     // CB-42: a send never drives the mail app, and taps or typing in another app wait for the draft's OK in the chat.
     final outMsg = _outboundBlock(name, args, convId);
     if (outMsg != null) return ToolGate.blocked(outMsg);
-    final worker = Bots.I.byConv(convId);
-    // Team work runs under its team key, which names its team (its trust rule, and where its approval card shows).
-    final officeId = _officeCtx[convId] ?? TeamKey.officeOf(convId);
-    final office = officeId.isEmpty ? null : Offices.I.byId(officeId);
-    // WhatsApp: every message, file and call to someone needs the user's OK, even with Full access on or a Trusted bot,
-    // unless the user trusted this bot for WhatsApp (or its office is trusted). Plan 5.2 keeps this rule as it was.
+    // WhatsApp: every message, file and call to someone needs the user's OK, even with Full access on.
     if (WhatsAppTools.names.contains(name)) {
       final req = WhatsAppTools.approvalFor(args);
       if (req == null) return ToolGate.none(whatsapp: true);
-      // Owner 2026-11-08: a bot and a team member are people, not an app workflow. No approval card: they send, and
-      // their brief tells them to ask the owner in words first when the message is not already their clear
-      // instruction. The owner's own chat keeps the card (every WhatsApp message to someone is shown before it goes).
-      if (worker != null) return ToolGate.none(whatsapp: true);
       req.kind = 'send';
       if (FullAccess.I.on) return ToolGate.none(whatsapp: true);
-      return ToolGate(ask: req, kind: 'send', whatsapp: true, worker: worker, office: office,
+      return ToolGate(ask: req, kind: 'send', whatsapp: true,
           refusal: AppState._notApproved(req, 'Not sent: the user did not approve this WhatsApp ${args['action']} (or did not answer in time). '
               'Do not retry it or try another way; ask what they would like instead, or note it as waiting on them.'));
     }
-    // Owner 2026-11-08: bots and team members are people, not an approval workflow. No gate, no card, no "say start":
-    // they decide and act, and their brief says to ask the owner in words first for money, sending as them, deleting or
-    // a big account change. Telesia's own chat keeps its card for the actions it takes for the owner.
-    if (worker != null) return ToolGate.none();
     // Telesia's own chat (the owner's, or a scheduled run of theirs): it follows Settings > Trust level ("full" =
     // Trusted): a card first for the action the owner asked it to take.
     final risk = await _riskFor(name, args);
@@ -211,12 +172,11 @@ extension AppStateTools on AppState {
     var kind = BotTrust.kindOf(name, '${risk.title} ${risk.detail}', destructive: risk.destructive);
     // A press on a payment page is money, whatever its button says ("Continue"): money always asks.
     if (BrowserAgent.names.contains(name) && BrowserAgent.I.snapFor(BrowserAgent.jobNow).moneyPage) kind = 'money';
-    // Telesia's own settings that change how it works always ask (Full access, a trusted team or bot included).
+    // Telesia's own settings that change how it works always ask (Full access included).
     if (name == 'app_settings') kind = FullAccess.alwaysAskKind;
     final level = fullAccess ? BotTrust.levelTrusted : BotTrust.levelNew;
     // Full access (Settings) acts without asking; money always asks. Small changes in Telesia's own space never ask.
-    final ask = FullAccess.shouldAsk(level: level, kind: kind, tool: name, fullAccess: FullAccess.I.on) &&
-        (office?.trust != 'trusted' || kind == 'money' || kind == FullAccess.alwaysAskKind);
+    final ask = FullAccess.shouldAsk(level: level, kind: kind, tool: name, fullAccess: FullAccess.I.on);
     final field = kind == 'send' ? AppState._editField(name, args) : null;
     final req = field == null ? risk : risk.withEdit(field.$2);
     req.kind = kind;
@@ -227,27 +187,21 @@ extension AppStateTools on AppState {
           'Do not try another way. Finish with success:false and say in one line exactly what needs their approval.');
     }
     if (!ask) return ToolGate.none(field: field, req: req);
-    return ToolGate(ask: req, kind: kind, field: field, worker: worker, office: office,
+    return ToolGate(ask: req, kind: kind, field: field,
         refusal: AppState._notApproved(req, 'The user said no to this action. Do not retry it; ask what they would like instead.'));
   }
 
 
-  /// Shows the approval for [g] where the user can answer it: a bot working in the background asks from a notification;
-  /// outside Telesia the floating bubble asks; the browser card asks inline; otherwise the in-app sheet. True = approved.
+  /// Shows the approval for [g] where the user can answer it: outside Telesia the floating bubble asks; the browser
+  /// card asks inline; otherwise the in-app sheet. True = approved.
   Future<bool> presentApproval(ToolGate g, String name, Map<String, dynamic> args, String? convId) async {
     final req = g.ask;
     if (req == null) return true;
-    final worker = g.worker;
     final kind = g.kind;
     bool ok;
-    if (worker != null && !(appVisible && currentId == convId)) {
-      // A bot working in the background never pulls the app up: it asks from a notification and waits.
-      ok = await _askApproval(worker, g.office, req, tool: name, convId: convId);
-      return ok;
-    }
     if (confirmCallback == null) {
       // No screen at all (Telesia started by an alarm for its own scheduled task): nobody can answer, so it is refused
-      // at once and one notification says what still needs the owner's OK (same rule as a bot's run, bg_runs.dart).
+      // at once and one notification says what still needs the owner's OK (bg_runs.dart).
       if (convId != null && unattendedRun(convId)) {
         g.refusal = OutboundGuard.noAnswer(readOnly: _readOnlyTask(name, convId));
         unawaited(_bgNeeds(convId, req.title));
@@ -282,7 +236,6 @@ extension AppStateTools on AppState {
     }
     // A send the user approved in the chat (they saw its words): taps and typing for this request may go on.
     if (ok && kind == 'send' && convId != null) OutboundGuard.approve(convId, _goalOf(convId));
-    if (worker != null) unawaited(Bots.I.recordAnswer(worker, approved: ok, edited: req.edit?.edited == true || req.wantsChange));
     // "Allow always" turns on Full access; money never does (WhatsApp's Allow always is honoured the same way).
     if (ok && req.allowAlways && kind != 'money' && kind != FullAccess.alwaysAskKind) unawaited(FullAccess.I.set(true));
     return ok;
@@ -418,19 +371,12 @@ extension AppStateTools on AppState {
 
   Future<String> _runToolAfterChecksInner(String name, Map<String, dynamic> args, {String? callId, String? convId}) async {
     if (AppState.liveTaskToolNames.contains(name)) return _liveTaskTool(name, args);
-    if (BotAssign.names.contains(name)) return _assignBot(args, convId);
-    if (BotAdmin.names.contains(name)) return _manageBots(args, convId);
     if (ModelBridge.names.contains(name)) return ModelBridge.execute(name, args);
     if (AppState._screenActs.contains(name) && BrowserAgent.I.windowOpen && BrowserJobs.I.running.isNotEmpty && args['outside_browser'] != true) {
       // The web page lives in the in-app browser; phone_* acts on the user's real screen.
       return 'Not done: a browser task is working in the browser on screen, and $name would touch the user\'s real screen, '
           'not the web page. For the page, steer it with browser_task_reply. Only if the user asked you to use another app on '
           'their phone: repeat this call with "outside_browser": true.';
-    }
-    // A bot's own schedule: the bot wakes for it and does the work itself (not a separate Telesia chat).
-    if (name == 'schedule_task' && Bots.I.byConv(convId) != null) {
-      return Scheduler.I.add('${args['task'] ?? ''}', '${args['when'] ?? ''}', '${args['repeat'] ?? 'none'}',
-          watch: args['watch'] == true, bot: Bots.I.byConv(convId)!.id, inMinutes: int.tryParse('${args['in_minutes'] ?? ''}'));
     }
     if (SystemTools.names.contains(name)) return SystemTools.execute(this, name, args);
     if (SetupTools.names.contains(name)) return SetupTools.execute(this, name, args);
@@ -443,40 +389,22 @@ extension AppStateTools on AppState {
     if (name == OutboundGuard.draftTool) return _emailDraftTool(args, convId);
     if (name == 'projects') return _projectsTool(args, convId);
     if (name == 'connect_app') return requestConnect('${args['app'] ?? ''}', why: '${args['why'] ?? ''}', convId: convId);
-    if (Missions.names.contains(name)) return _missionTool(name, args, convId);
-    if (Bots.names.contains(name)) return Bots.I.execute(name, args, convId);
     if (SkillLibrary.names.contains(name)) {
-      final who = Bots.I.byConv(convId);
-      return SkillLibrary.I.execute(name, args, who?.id ?? SkillLibrary.agent, who: who?.name ?? 'Telesia');
-    }
-    if (Offices.names.contains(name)) {
-      final o = _officeCtx[convId] == null ? null : Offices.I.byId(_officeCtx[convId]!);
-      final b = Bots.I.byConv(convId);
-      if (o == null || b == null) return 'Error: office tools only work during office work.';
-      return Offices.I.execute(name, args, o, b, job: AppStateAgentRunner.ocOfficeJob[convId]);
+      return SkillLibrary.I.execute(name, args, SkillLibrary.agent, who: 'Telesia');
     }
     if (BrowserJobs.names.contains(name)) {
       final id = convId ?? currentId ?? '';
       return BrowserJobs.I.execute(name, args, id,
-          // A scheduled task, or team work (no chat to answer in), has nobody to answer a check-in, so its browser
-          // work runs unattended.
-          unattended: _scheduledConvs.contains(id) || TeamKey.isKey(id), parentCancelled: () {
+          // A scheduled task has nobody to answer a check-in, so its browser work runs unattended.
+          unattended: _scheduledConvs.contains(id), parentCancelled: () {
         final r = runs.where((r) => r.convId == convId && !r.side).firstOrNull;
-        // A team member's turn has no chat run: its job lives as long as the turn.
-        if (r == null) {
-          final team = AppStateAgentRunner.teamLive[convId];
-          return team == null || team();
-        }
-        return r.cancelled;
+        return r?.cancelled ?? false;
       });
     }
     if (BrowserAgent.names.contains(name)) {
       return BrowserAgent.I.execute(name, args, callId: callId, shots: canSee);
     }
     if (WebTools.names.contains(name)) return WebTools.execute(name, args);
-    // A bot's memory call acts on the bot's own memory, never the owner's (known issue 2026-11-06).
-    final botMem = Bots.I.byConv(convId) == null ? null : OcToolScope.botMemory(name, args);
-    if (botMem != null) return Bots.I.execute(botMem.$1, botMem.$2, convId);
     if (MemoryStore.names.contains(name)) {
       final r = await memory.execute(name, args);
       _notify();
@@ -496,9 +424,9 @@ extension AppStateTools on AppState {
     }
     if (ConnectorTools.names.contains(name)) return ConnectorTools.execute(name, args);
     if (ConnectorCatalog.isConnectorTool(name)) return ConnectorCatalog.execute(name, args);
-    if (name == 'apps_list_tools') return _appTools(args, bot: Bots.I.byConv(convId));
+    if (name == 'apps_list_tools') return _appTools(args);
     if (name == 'apps_run_tool') {
-      final t = _findMcpTool('${args['tool'] ?? ''}', '${args['app'] ?? ''}', bot: Bots.I.byConv(convId));
+      final t = _findMcpTool('${args['tool'] ?? ''}', '${args['app'] ?? ''}');
       if (t == null) return 'Error: no connected app has a tool called "${args['tool']}". Call apps_list_tools to see the exact names.';
       var a = args['arguments'];
       if (a is String) {
@@ -527,24 +455,16 @@ extension AppStateTools on AppState {
     return AgentTools.execute(name, args);
   }
 
-  /// Where the media a chat makes is saved (media providers, owner 2026-11-04): the owner's chats in media/, a bot's
-  /// private chat in its own folder, team work in its team's folder, so a team's results stay with the team.
+  /// Where the media a chat makes is saved (media providers, owner 2026-11-04): the owner's chats in media/.
   Future<String> _mediaFolder(String? convId) async {
     final ws = await AgentTools.workspaceDir();
-    if (TeamKey.isKey(convId)) {
-      final o = Offices.I.byId(TeamKey.officeOf(convId));
-      if (o != null) return MediaGen.folderFor(ws, teamFolder: TeamRun.folderOf(o));
-    }
-    final b = Bots.I.byConv(convId);
-    return MediaGen.folderFor(ws, botFolder: b == null ? '' : Bots.botFolder(b));
+    return MediaGen.folderFor(ws);
   }
 
-  /// The turn that called a tool was stopped (its chat's Stop, or its team work ended): long media jobs end with it.
+  /// The turn that called a tool was stopped (its chat's Stop): long media jobs end with it.
   bool _callerStopped(String? convId) {
     final r = runs.where((r) => r.convId == convId && !r.side).firstOrNull;
-    if (r != null) return r.cancelled;
-    final team = AppStateAgentRunner.teamLive[convId];
-    return team != null && team();
+    return r?.cancelled ?? false;
   }
 
   /// A long media job's progress on the calling chat's working line.
@@ -605,10 +525,6 @@ extension AppStateTools on AppState {
   }
 
   Future<Map<String, String>?> askUser(UserAsk a) {
-    // Team work has no chat card to ask in (its team chat is no conversation, and the member's private chat is not
-    // the place: bots team audit 2026-11-04). The question is skipped at once and the member carries on, instead of
-    // waiting on a card nobody can see.
-    if (TeamKey.isKey(a.convId)) return Future<Map<String, String>?>.value(null);
     asks.add(a);
     final signIn = a.kind == 'login' || a.kind == 'login_confirm';
     if (signIn) BrowserAgent.I.setSheetUp(true);
@@ -772,97 +688,6 @@ extension AppStateTools on AppState {
         'Do not try it another way. Tell the user in one line, and that they can turn off "Read only" in Apps > ${t.server.name}.';
   }
 
-  /// assign_bot: hand a task to one of the owner's bots and show it in this chat (like spinning off a teammate).
-  /// The bot works it in its own chat; when its turn ends, _ocRunEnded reports the result back here.
-  Future<String> _assignBot(Map<String, dynamic> a, String? convId) async {
-    final who = '${a['bot'] ?? ''}'.trim();
-    final task = '${a['task'] ?? ''}'.trim();
-    if (who.isEmpty || task.isEmpty) return 'Error: give both "bot" (the name) and "task".';
-    final b = Bots.I.byName(who) ?? Bots.I.byId(who);
-    if (b == null) {
-      final names = Bots.I.bots.map((x) => x.name).where((n) => n.trim().isNotEmpty).join(', ');
-      return names.isEmpty ? 'The owner has no bots yet.' : 'No bot named "$who". Their bots: $names.';
-    }
-    if (!b.active) return '${b.name} is not active yet; ask the owner to start it, or do the task yourself.';
-    final owner = convId ?? currentId ?? '';
-    if (owner.isNotEmpty) {
-      BotAssign.back[b.id] = (owner: owner, name: b.name);
-      unawaited(_sayIn(owner, 'Assigned to ${b.name}: $task'));
-    }
-    await _botWake(b, 'a task from the owner through the agent', task, 'work');
-    return 'Assigned to ${b.name}. It works the task in its own chat and reports back here when done. Do not do the task '
-        'yourself; tell the owner it is in ${b.name}\'s hands.';
-  }
-
-  /// manage_bots: the owner's agent makes and runs the owner's bots (their digital humans) - list, create, update,
-  /// remove. Handing one a task is assign_bot.
-  Future<String> _manageBots(Map<String, dynamic> a, String? convId) async {
-    String str(String k) => '${a[k] ?? ''}'.trim();
-    final action = str('action').toLowerCase();
-    Bot? find() {
-      final who = str('bot');
-      if (who.isEmpty) return null;
-      return Bots.I.byName(who) ?? Bots.I.byId(who);
-    }
-
-    String noBot() {
-      final names = Bots.I.bots.map((x) => x.name).where((n) => n.trim().isNotEmpty).join(', ');
-      return names.isEmpty ? 'The owner has no bots yet.' : 'No bot named "${str('bot')}". Their bots: $names.';
-    }
-
-    if (action == 'list') {
-      if (Bots.I.bots.isEmpty) return 'The owner has no bots yet.';
-      return Bots.I.bots
-          .map((b) => '- ${b.name}${b.role.isEmpty ? '' : ' - ${b.role}'}'
-              '${b.active ? ' (working)' : ' (not started)'}, model ${b.model}, ${b.proactivity}')
-          .join('\n');
-    }
-    if (action == 'create') {
-      final name = str('name');
-      final role = str('role');
-      if (name.isEmpty || role.isEmpty) return 'Error: give at least a name and a role.';
-      if (Bots.I.byName(name) != null) return 'Error: a bot named "$name" already exists.';
-      final b = await Bots.I.create(<String, dynamic>{
-        'name': name,
-        'role': role,
-        'persona': str('persona'),
-        'mission': str('mission'),
-        'proactivity': str('proactivity').isEmpty ? 'free' : str('proactivity'),
-        if (a['heartbeat_hours'] is num) 'heartbeat_hours': a['heartbeat_hours'],
-      });
-      if (str('model').isNotEmpty) await Bots.I.setModel(b, str('model'));
-      final start = a['start'] != false;
-      var started = false;
-      if (start && await _ensureBotConv(b)) {
-        await Bots.I.hire(b, b.convId);
-        started = true;
-      }
-      return 'Created ${b.name}${b.role.isEmpty ? '' : ', ${b.role}'}${started ? ' and started it' : ''}. '
-          'It is in Bots: the Bots row in the menu, then its face in the side rail. Give it a task with assign_bot.';
-    }
-    if (action == 'update') {
-      final b = find();
-      if (b == null) return noBot();
-      if (str('name').isNotEmpty) b.name = str('name');
-      if (str('role').isNotEmpty) b.role = str('role');
-      if (str('persona').isNotEmpty) b.persona = str('persona');
-      if (str('mission').isNotEmpty) b.mission = str('mission');
-      if (str('proactivity').isNotEmpty) b.proactivity = str('proactivity');
-      if (a['heartbeat_hours'] is num) b.heartbeatHours = (a['heartbeat_hours'] as num).toInt().clamp(0, 48).toInt();
-      if (str('model').isNotEmpty) await Bots.I.setModel(b, str('model'));
-      await Bots.I.save();
-      return 'Updated ${b.name}.';
-    }
-    if (action == 'remove') {
-      final b = find();
-      if (b == null) return noBot();
-      final name = b.name;
-      await Bots.I.remove(b);
-      return 'Removed $name.';
-    }
-    return 'Error: action must be list, create, update or remove.';
-  }
-
   Future<ActionRequest?> _riskFor(String name, Map<String, dynamic> args) async {
     if (name == 'phone_tap') {
       final about = (args['about'] ?? '').toString().trim();
@@ -951,10 +776,9 @@ extension AppStateTools on AppState {
       final id = convId ?? currentId ?? '';
       final list = _lists[id] ?? const <ChatMessage>[];
       final convo = conversations.where((c) => c.id == id).firstOrNull;
-      final bot = Bots.I.byConv(id);
       final title = (args['title'] ?? '').toString().trim();
-      final heading = title.isNotEmpty ? title : (convo?.title ?? bot?.name ?? 'Chat');
-      final who = bot?.name ?? 'Telesia';
+      final heading = title.isNotEmpty ? title : (convo?.title ?? 'Chat');
+      const who = 'Telesia';
       final n = (args['last'] is num) ? (args['last'] as num).toInt() : 0;
       final msgs = n > 0 ? list.where((m) => m.role == 'user' || m.role == 'assistant').toList().reversed.take(n).toList().reversed.toList() : list;
       if (msgs.isEmpty) return 'Error: this chat has no messages to export yet.';

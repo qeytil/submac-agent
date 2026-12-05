@@ -92,7 +92,7 @@ extension AppStateLive on AppState {
     for (final m in active.reversed) {
       if (turns.length >= 6) break;
       if (m.streaming || m.content.trim().isEmpty) continue;
-      if (m.role == 'user' && !m.content.startsWith(botWakeMark)) {
+      if (m.role == 'user') {
         final t = AppState._clip(m.content.trim(), 300);
         chars += t.length;
         turns.add('User: $t');
@@ -191,15 +191,12 @@ extension AppStateLive on AppState {
       reuseConvId: reuseConvId,
       reuseLoaded: reuseConvId != null && _lists[reuseConvId] != null,
       reuseBusy: busyIn(reuseConvId),
-      reuseIsBot: reuseConvId != null && Bots.I.isBotConv(reuseConvId),
       hasOwnTitle: ownChatTitle != null,
       currentId: currentId,
       currentBusy: busyIn(currentId),
-      // A bot's chat that is merely open on screen is never borrowed for Telesia's own work.
-      currentIsForeignBot: currentId != null && currentId != liveConvId && Bots.I.isBotConv(currentId),
     );
-    // A bot's chat answers 'busy' (teams retry it); any other chat says it plainly (shown in the scheduled-task notice).
-    if (target == BgTarget.busy) return Bots.I.isBotConv(reuseConvId) ? 'busy' : 'its last run is still going';
+    // A chat whose last run is still going says so plainly (shown in the scheduled-task notice).
+    if (target == BgTarget.busy) return 'its last run is still going';
     if (target == BgTarget.reuse) {
       // Keep talking in the same chat (Telegram), so it remembers what was said.
       final id = reuseConvId!;
@@ -282,8 +279,8 @@ extension AppStateLive on AppState {
     try {
       var convId = liveConvId;
       if (convId == null) {
-        // A Telesia call saves into the chat on screen, never into a bot's chat that happens to be open.
-        final into = SessionRules.liveSaveTarget(currentId: currentId, currentIsBot: Bots.I.isBotConv(currentId));
+        // A Telesia call saves into the chat on screen.
+        final into = SessionRules.liveSaveTarget(currentId: currentId);
         if (into == null) {
           final first = turns.firstWhere((t) => t.role == 'user', orElse: () => turns.first).text;
           final c = await repo.createConversation(title: 'Live: ${_shortTitle(first)}', model: 'live');

@@ -10,7 +10,7 @@ import 'notif_text.dart';
 /// posted even at night; results vanished once dismissed.
 ///
 /// What the owner can now choose (Settings > Notifications):
-/// - results from Telesia, from bots, from teams: on/off each;
+/// - results from Telesia: on/off;
 /// - quiet hours: a daily window in which result notifications wait in the history instead of popping
 ///   (urgent ones — "needs your OK", "[needs you]", a missed call — still come through);
 /// - the recent list: the last notifications with what they said, tap to open the chat, clear when read.
@@ -24,8 +24,6 @@ class NotifCenter extends ChangeNotifier {
   static const _kQuietStart = 'notif_quiet_start';
   static const _kQuietEnd = 'notif_quiet_end';
   static const _kAllowAgent = 'notif_allow_agent';
-  static const _kAllowBots = 'notif_allow_bots';
-  static const _kAllowTeams = 'notif_allow_teams';
   static const _kHistory = 'notif_history_v1';
 
   /// How many notifications the recent list keeps.
@@ -35,8 +33,6 @@ class NotifCenter extends ChangeNotifier {
   String quietStart = '22:00';
   String quietEnd = '07:00';
   bool allowAgent = true;
-  bool allowBots = true;
-  bool allowTeams = true;
 
   final List<NotifNote> _history = [];
   Iterable<NotifNote> get history => List.unmodifiable(_history);
@@ -57,8 +53,6 @@ class NotifCenter extends ChangeNotifier {
       quietStart = p.getString(_kQuietStart) ?? quietStart;
       quietEnd = p.getString(_kQuietEnd) ?? quietEnd;
       allowAgent = p.getBool(_kAllowAgent) ?? true;
-      allowBots = p.getBool(_kAllowBots) ?? true;
-      allowTeams = p.getBool(_kAllowTeams) ?? true;
       final raw = p.getString(_kHistory);
       if (raw != null && raw.isNotEmpty) {
         _history
@@ -98,10 +92,6 @@ class NotifCenter extends ChangeNotifier {
     switch (from) {
       case NotifFrom.agent:
         allowAgent = v;
-      case NotifFrom.bot:
-        allowBots = v;
-      case NotifFrom.team:
-        allowTeams = v;
       case NotifFrom.work:
         return;
     }
@@ -109,7 +99,7 @@ class NotifCenter extends ChangeNotifier {
     await _save();
   }
 
-  bool get allowAll => allowAgent && allowBots && allowTeams;
+  bool get allowAll => allowAgent;
 
   Future<void> _save() async {
     try {
@@ -118,8 +108,6 @@ class NotifCenter extends ChangeNotifier {
       await p.setString(_kQuietStart, quietStart);
       await p.setString(_kQuietEnd, quietEnd);
       await p.setBool(_kAllowAgent, allowAgent);
-      await p.setBool(_kAllowBots, allowBots);
-      await p.setBool(_kAllowTeams, allowTeams);
     } catch (e) {
       debugPrint('NotifCenter save failed: $e');
     }
@@ -158,8 +146,6 @@ class NotifCenter extends ChangeNotifier {
   NotifDecision decide(NotifFrom from, {required bool urgent, DateTime? now}) {
     final allowed = switch (from) {
       NotifFrom.agent => allowAgent,
-      NotifFrom.bot => allowBots,
-      NotifFrom.team => allowTeams,
       NotifFrom.work => true,
     };
     if (!allowed) return NotifDecision.off;
@@ -209,8 +195,6 @@ class NotifCenter extends ChangeNotifier {
     quietStart = '22:00';
     quietEnd = '07:00';
     allowAgent = true;
-    allowBots = true;
-    allowTeams = true;
     _history.clear();
     _p = null;
     _loaded = false;
@@ -240,8 +224,7 @@ class NotifNote {
   final String title;
   final String body;
 
-  /// Where a tap opens ('conv/<id>', 'botchat/<bot>', 'office/<team>') — the same payload a
-  /// notification itself carries.
+  /// Where a tap opens ('conv/<id>') — the same payload a notification itself carries.
   final String payload;
   final bool muted;
 

@@ -15,9 +15,6 @@ import 'package:agent/services/doc_tools.dart';
 import 'package:agent/services/doc_maker.dart';
 import 'package:agent/services/connector_catalog.dart';
 import 'package:agent/services/setup_tools.dart';
-import 'package:agent/services/bots.dart';
-import 'package:agent/services/offices.dart';
-import 'package:agent/services/missions.dart';
 import 'package:agent/services/whatsapp.dart';
 
 /// Guards the token cost of the toolbox: every agent step sends these schemas, so growth here
@@ -29,8 +26,7 @@ void main() {
       'memory': MemoryStore.definitions, 'system': SystemTools.definitions(), 'settings': [SystemTools.settingsTool],
       'browserJobs': BrowserJobs.definitions, 'agent': AgentTools.definitions, 'phone': PhoneTools.definitions,
       'docTools': DocTools.definitions, 'docMaker': DocMaker.definitions, 'connectors': ConnectorCatalog.definitions(),
-      'apiCall': [ConnectorCatalog.apiCallTool], 'setup': SetupTools.definitions, 'bots': Bots.definitions, 'offices': Offices.definitions,
-      'missions': Missions.definitions,
+      'apiCall': [ConnectorCatalog.apiCallTool], 'setup': SetupTools.definitions,
       'whatsapp': [WhatsAppTools.definition],
     };
     var total = 0, n = 0;

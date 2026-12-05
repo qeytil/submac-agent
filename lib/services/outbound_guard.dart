@@ -55,7 +55,7 @@ class OutboundGuard {
 
   static Future<void> _cancel(int id) async {
     try {
-      await SystemBridge.I.ringCancel(id);
+      await SystemBridge.I.cancelNotice(id);
     } catch (_) {}
   }
 

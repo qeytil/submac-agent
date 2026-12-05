@@ -8,8 +8,6 @@
 import 'dart:io';
 
 import 'package:agent/models.dart';
-import 'package:agent/services/bot_llm.dart';
-import 'package:agent/services/bots.dart';
 import 'package:agent/services/browser_agent.dart';
 import 'package:agent/services/browser_jobs.dart';
 import 'package:agent/services/byok.dart';
@@ -152,110 +150,6 @@ void main() {
     });
   });
 
-  group('BotBrowserModel: a bot\'s browser task on its own model', () {
-    late ByokStore store;
-    final telesia = ModelRef(ProviderConfig(id: 'telesia', name: 'Telesia', baseUrl: 'https://x', defaultModel: 'telesia'), 'telesia');
-    setUp(() {
-      ByokStore.I.resetForTests(
-          ByokConfig(providers: [
-            ByokProvider(id: 'byok-aaaa1111', kind: ByokKind.openaiCompatible, name: 'Mine', baseUrl: 'https://api.mine.example/v1', keys: [ByokKey(id: 'k-a', name: 'main', hint: 'wxyz')], models: [
-              ByokModel(id: 'm-vision', vision: true, tools: true),
-              ByokModel(id: 'm-text', vision: false),
-              ByokModel(id: 'm-notools', tools: false),
-            ]),
-            ByokProvider(id: 'byok-bbbb2222', kind: ByokKind.anthropic, name: 'Claude', baseUrl: 'https://api.anthropic.com/v1', keys: [ByokKey(id: 'k-b', name: 'main', hint: 'wxyz')], models: [ByokModel(id: 'c1')]),
-          ]),
-          {'k-a': 'sk-aaaaaaaaaaaa', 'k-b': 'sk-bbbbbbbbbbbb'});
-      store = ByokStore.I;
-    });
-    tearDown(() => ByokStore.I.resetForTests());
-
-    Bot bot(String model) => Bot(id: 'b', name: 'Nova', role: '', persona: '', model: model);
-
-    test('OpenAI-compatible key: the bot\'s own provider; a text-only model gets no screenshots', () {
-      final a = BotBrowserModel.of(bot('byok-aaaa1111|m-vision'), telesia, store: store);
-      expect(a.onOwnModel, isTrue);
-      expect(a.byok!.model.id, 'm-vision');
-      expect(a.sees, isTrue);
-      final t = BotBrowserModel.of(bot('byok-aaaa1111|m-text'), telesia, store: store);
-      expect(t.onOwnModel, isTrue);
-      expect(t.sees, isFalse);
-    });
-
-    test('Anthropic key runs on its own model; a model without tools falls back with the reason', () {
-      final a = BotBrowserModel.of(bot('byok-bbbb2222|c1'), telesia, store: store);
-      expect(a.onOwnModel, isTrue, reason: 'Anthropic keys take tools now (owner 2026-11-08)');
-      expect(a.byok!.model.id, 'c1');
-      final n = BotBrowserModel.of(bot('byok-aaaa1111|m-notools'), telesia, store: store);
-      expect(n.onOwnModel, isFalse);
-      expect(n.note, contains('no tool calling'));
-    });
-
-    test('no bot: Telesia\'s route as before', () {
-      final a = BotBrowserModel.of(null, telesia, store: store);
-      expect(a.telesia, same(telesia));
-      expect(a.note, isEmpty);
-    });
-
-    test('withoutImages drops picture parts only', () {
-      final out = BotBrowserModel.withoutImages([
-        {'role': 'system', 'content': 'rules'},
-        {
-          'role': 'user',
-          'content': [
-            {'type': 'text', 'text': 'page'},
-            {'type': 'image_url', 'image_url': {'url': 'data:...'}},
-          ]
-        },
-      ]);
-      expect(out[0]['content'], 'rules');
-      expect(out[1]['content'], [
-        {'type': 'text', 'text': 'page'}
-      ]);
-    });
-
-    test('the tool-calling request and answer in the OpenAI shape', () {
-      final p = store.providers.first;
-      final r = ByokFetch.toolChatRequest(p, 'k-1', 'm-vision', [
-        {'role': 'user', 'content': 'hi'}
-      ], [
-        {'type': 'function', 'function': {'name': 'browser_open', 'parameters': {}}}
-      ], maxTokens: 100);
-      expect(r.url.toString(), 'https://api.mine.example/v1/chat/completions');
-      expect(r.headers['Authorization'], 'Bearer k-1');
-      expect(r.body, contains('"tools"'));
-      expect(r.body, contains('"stream":false'));
-      final a = ByokFetch.toolChatAnswer(ByokKind.openaiCompatible, {
-        'choices': [
-          {
-            'message': {
-              'content': 'Opening',
-              'tool_calls': [
-                {'id': 'c1', 'function': {'name': 'browser_open', 'arguments': '{"url":"https://a.example"}'}}
-              ]
-            },
-            'finish_reason': 'tool_calls'
-          }
-        ],
-        'usage': {'total_tokens': 120, 'prompt_tokens': 100, 'completion_tokens': 20}
-      });
-      expect(a.text, 'Opening');
-      expect(a.calls.single, {'id': 'c1', 'name': 'browser_open', 'arguments': '{"url":"https://a.example"}'});
-      expect(a.tokens, 120);
-      expect(ByokFetch.toolChatOk(store.providers.last), isTrue, reason: 'Anthropic keys take tools now (owner 2026-11-08)');
-      expect(() => ByokFetch.toolChatAnswer(ByokKind.openaiCompatible, {'nope': 1}), throwsA(isA<ByokError>()));
-    });
-
-    test('byokStep turns the answer into the agent core\'s LlmResult (override seam)', () async {
-      BotBrowserModel.stepOverride = (pick, msgs, tools) async => LlmResult('ok', [ToolCall(id: 'x', name: 'finish', arguments: '{}')], 'tool_calls', 9);
-      addTearDown(() => BotBrowserModel.stepOverride = null);
-      final pick = BotBrowserModel.of(bot('byok-aaaa1111|m-vision'), telesia, store: store).byok!;
-      final r = await BotBrowserModel.byokStep(pick, const [], const []);
-      expect(r.toolCalls.single.name, 'finish');
-      expect(r.tokens, 9);
-    });
-  });
-
   group('off-screen tabs (source checks: the plugin cannot run in a unit test)', () {
     final agent = File('lib/services/browser_agent.dart').readAsStringSync();
     final layer = File('lib/widgets/browser_layer.dart').readAsStringSync();
@@ -275,9 +169,8 @@ void main() {
       expect(layer, contains('t.headless ? const SizedBox.shrink() : BrowserLayer.webViewBuilder(t)'));
     });
 
-    test('BootReceiver re-arms after a restart when only missions are on', () {
-      expect(boot, contains('flutter.missions_on_v1'));
-      expect(boot, contains('missions.isNotEmpty()'));
+    test('BootReceiver re-arms after a restart when scheduled tasks are on', () {
+      expect(boot, contains('flutter.scheduled'));
     });
   });
 

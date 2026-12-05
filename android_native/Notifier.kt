@@ -23,7 +23,8 @@ object Notifier {
     /** Ids from before the calm chime: deleted on start. */
     private val RETIRED = arrayOf(
         "telesia_tasks", "telesia_tasks_v2", "telesia_bot_msgs",
-        "telesia_agent_v2", "telesia_bots_v2", "telesia_teams_v2", "telesia_teams_needs_v2", "telesia_asks"
+        "telesia_agent_v2", "telesia_bots_v2", "telesia_teams_v2", "telesia_teams_needs_v2", "telesia_asks",
+        "telesia_bots_v3", "telesia_teams_v3", "telesia_teams_needs_v3", "telesia_bot_calls"
     )
     const val WAKE = "telesia_wake"
     /** Everyday "done" results: silent, no pop-up. Only scheduled results and questions make a sound. */
@@ -72,15 +73,9 @@ object Notifier {
         }
         nm.createNotificationChannel(chimed(ctx, AGENT, "Telesia", NotificationManager.IMPORTANCE_DEFAULT,
             "Telesia's own results: a task finished, a scheduled task's result"))
-        nm.createNotificationChannel(chimed(ctx, BOTS, "Bots", NotificationManager.IMPORTANCE_DEFAULT,
-            "When one of your bots has something for you"))
-        nm.createNotificationChannel(chimed(ctx, TEAMS, "Teams", NotificationManager.IMPORTANCE_DEFAULT,
-            "Messages in your team chats"))
-        nm.createNotificationChannel(chimed(ctx, TEAMS_NEEDS, "Teams: needs you", NotificationManager.IMPORTANCE_HIGH,
-            "A teammate needs your answer or decision"))
         nm.createNotificationChannel(
             NotificationChannel(WORK, "Background work", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Shown quietly while a bot, a team or a scheduled task works with Telesia closed"
+                description = "Shown quietly while a scheduled task works with Telesia closed"
                 setSound(null, null)
                 enableVibration(false)
                 setShowBadge(false)
@@ -92,21 +87,6 @@ object Notifier {
                 setSound(null, null)
                 enableVibration(false)
                 setShowBadge(true)
-            }
-        )
-        nm.createNotificationChannel(
-            NotificationChannel(CALLS, "Calls from bots", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "When one of your bots calls you"
-                setSound(
-                    android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE),
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 600, 400, 600, 400, 600)
-                enableLights(false)
             }
         )
         nm.createNotificationChannel(

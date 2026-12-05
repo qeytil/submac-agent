@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'bots.dart';
 import 'system_bridge.dart';
 import 'tools.dart';
 import 'whatsapp_text.dart';
@@ -29,16 +28,6 @@ class WhatsAppTools {
 
   static Future<void> init() async {
     _p ??= await SharedPreferences.getInstance();
-  }
-
-  /// Bots the user lets send on WhatsApp without asking each time (kept on this phone only).
-  static Set<String> get trustedBots => {...(_p?.getStringList('wa_trusted') ?? const <String>[])};
-  static bool trusted(String botId) => trustedBots.contains(botId);
-  static Future<void> setTrusted(String botId, bool on) async {
-    await init();
-    final s = trustedBots;
-    on ? s.add(botId) : s.remove(botId);
-    await _p!.setStringList('wa_trusted', s.toList());
   }
 
   /// "personal" or "business": which WhatsApp to use when the user does not say.
@@ -365,7 +354,7 @@ class WhatsAppTools {
         return 'The WhatsApp ${a['video'] == true ? 'video' : 'voice'} call to $to is starting on the phone. You cannot speak in it: '
             'the user talks. Do not keep acting on the screen during the call.';
       case 'watch':
-        return _watch(a, convId);
+        return 'Error: WhatsApp watches are no longer available.';
     }
     return 'Error: unknown WhatsApp action "$act".';
   }
@@ -384,39 +373,5 @@ class WhatsAppTools {
           : await _act('open_name', pkg, {'name': '${info['name'] ?? to}'});
     }
     return r['ok'] == true ? null : _explain(r, ' (opening $to)');
-  }
-
-  static Future<String> _watch(Map<String, dynamic> a, String? convId) async {
-    final b = Bots.I.byConv(convId);
-    if (b == null) {
-      return 'Error: watches belong to bots. Ask the user to give this job to a bot (it then wakes on new WhatsApp messages).';
-    }
-    final op = _s(a, 'op').isEmpty ? 'add' : _s(a, 'op');
-    final mine = b.watches.where((w) => w.app.toLowerCase().contains('whatsapp')).toList();
-    switch (op) {
-      case 'list':
-        return mine.isEmpty
-            ? 'No WhatsApp watches.'
-            : mine.map((w) => '${w.id}: ${w.chat.isEmpty ? 'any chat' : w.chat}${w.keyword.isEmpty ? '' : ' "${w.keyword}"'} → ${w.instruction}').join('\n');
-      case 'remove':
-        final id = _s(a, 'to');
-        final before = b.watches.length;
-        b.watches.removeWhere((w) => w.app.toLowerCase().contains('whatsapp') && (w.id == id || (id.isNotEmpty && w.chat.toLowerCase() == id.toLowerCase())));
-        await Bots.I.save();
-        return 'Removed ${before - b.watches.length} WhatsApp watch(es).';
-      default:
-        final chat = _s(a, 'to');
-        final kw = _s(a, 'keyword');
-        final ins = _s(a, 'instruction');
-        if (ins.isEmpty) return 'Error: say what to do when it arrives ("instruction").';
-        final app = WaText.pkgFor(_s(a, 'app'), '') == WaText.business ? 'WhatsApp Business' : 'WhatsApp';
-        final w = BotWatch('w${DateTime.now().millisecondsSinceEpoch % 100000}', app, kw, ins, chat: chat);
-        b.watches.add(w);
-        await Bots.I.save();
-        final st = await status();
-        return 'Watching $app${chat.isEmpty ? '' : ' chat "$chat"'}${kw.isEmpty ? '' : ' for "$kw"'} (${w.id}). '
-            'You wake on each new matching message (at most every 2 minutes per chat). Draft replies go to the owner to approve.'
-            '${st['notifRead'] == true ? '' : ' Notification access is off: ask the owner to turn it on in Telesia > Apps > WhatsApp.'}';
-    }
   }
 }

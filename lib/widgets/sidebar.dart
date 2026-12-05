@@ -18,9 +18,6 @@ import '../ui/tokens.dart';
 import '../ui/i18n.dart';
 import 'logo.dart';
 import 'sub_icon.dart';
-import 'bot_list.dart';
-import '../services/bots.dart';
-import '../services/offices.dart';
 import '../services/inbox.dart';
 import '../screens/inbox_screen.dart';
 import 'chat/entrance.dart';
@@ -52,8 +49,7 @@ class _SidebarState extends State<Sidebar> {
       if (!mounted) return;
       final state = context.read<AppState>();
       final store = state.repo.store;
-      final botChats = state.botConvIds;
-      final ids = (state.conversations.where((c) => !c.archived && !c.packedAway && !botChats.contains(c.id) && !state.caseConvIds.contains(c.id)).toList()
+      final ids = (state.conversations.where((c) => !c.archived && !c.packedAway && !state.caseConvIds.contains(c.id)).toList()
             ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)))
           .map((c) => c.id);
       final hits = await ChatSearch(store.rowsForSearch).search(ids, v);
@@ -115,7 +111,6 @@ class _SidebarState extends State<Sidebar> {
         s.loadingConversations,
         s.currentProject?.id,
         s.repo.email,
-        s.botConvIds.length,
         s.caseConvIds.length,
         for (final c in s.conversations) Object.hash(c.id, c.title, c.pinned, c.archived, c.packedAway, c.updatedAt),
       ]);
@@ -128,11 +123,9 @@ class _SidebarState extends State<Sidebar> {
     final q = _query.toLowerCase();
     final inProject = Projects.I.chatProject;
     // Chats inside a project live in that project; search still finds them.
-    // Each bot's chat lives under Bots, not in the chat list.
-    final botChats = state.botConvIds;
     final caseChats = state.caseConvIds;
     final visible = state.conversations
-        .where((c) => !c.archived && !botChats.contains(c.id) && !caseChats.contains(c.id) && (q.isEmpty ? !inProject.containsKey(c.id) : c.title.toLowerCase().contains(q) || _bodyHits.containsKey(c.id)))
+        .where((c) => !c.archived && !caseChats.contains(c.id) && (q.isEmpty ? !inProject.containsKey(c.id) : c.title.toLowerCase().contains(q) || _bodyHits.containsKey(c.id)))
         .toList();
     final groups = _group(visible);
     final email = state.repo.email ?? '';
@@ -215,15 +208,6 @@ class _SidebarState extends State<Sidebar> {
                       child: ListView(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         children: [
-                          // Grok-style: Chief, Bots and Teams as quiet, foldable sections. Search finds them too.
-                          AnimatedBuilder(
-                            animation: Listenable.merge([Bots.I, Offices.I]),
-                            builder: (context, _) => DrawerBots(
-                              query: q,
-                              selectedConv: state.currentId,
-                              onOpen: () => Navigator.pop(context),
-                            ),
-                          ),
                           if (q.isEmpty) ...[
                             Padding(
                               padding: const EdgeInsetsDirectional.fromSTEB(12, 16, 4, 2),
@@ -268,7 +252,7 @@ class _SidebarState extends State<Sidebar> {
                                 match: q.isEmpty || c.title.toLowerCase().contains(q) ? null : _bodyHits[c.id],
                               ),
                           ],
-                          if (visible.isEmpty && !(q.isNotEmpty && DrawerBots.anyHit(q)))
+                          if (visible.isEmpty)
                             Padding(
                               padding: const EdgeInsets.all(24),
                               child: Text(tr(q.isEmpty ? 'No chats yet' : 'No results'),

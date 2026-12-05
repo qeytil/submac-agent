@@ -244,12 +244,11 @@ extension AppStateConnectors on AppState {
     return defs;
   }
 
-  McpTool? _findMcpTool(String tool, String app, {Bot? bot}) {
+  McpTool? _findMcpTool(String tool, String app) {
     final t = tool.trim();
     final a = app.trim().toLowerCase();
     McpTool? hit;
     for (final e in mcpTools) {
-      if (bot != null && !_botToolOk(bot, e)) continue;
       if (e.fnName == t || e.name == t) {
         if (a.isEmpty || e.server.name.toLowerCase().contains(a) || a.contains(e.server.name.toLowerCase())) return e;
         hit ??= e;
@@ -258,7 +257,7 @@ extension AppStateConnectors on AppState {
     return hit;
   }
 
-  String _appTools(Map<String, dynamic> args, {Bot? bot}) {
+  String _appTools(Map<String, dynamic> args) {
     if (mcpTools.isEmpty) {
       final on = mcpServers.where((s) => s.enabled).toList();
       if (on.isEmpty) return 'No apps are connected. The user can connect one in Apps > Sign in, or you can call connect_app to show the connect sheet.';
@@ -270,11 +269,10 @@ extension AppStateConnectors on AppState {
     final sb = StringBuffer();
     final servers = mcpServers.where((s) =>
         s.enabled &&
-        (bot == null || !bot.appsScoped || _botMcp(bot, s) != null) &&
         (app.isEmpty || s.name.toLowerCase().contains(app) || app.contains(s.name.toLowerCase())));
     if (servers.isEmpty) return 'No connected app called "${args['app']}". Connected: ${mcpServers.map((s) => s.name).join(', ')}.';
     for (final s in servers) {
-      final tools = mcpTools.where((t) => t.server.id == s.id && (bot == null || _botToolOk(bot, t))).where((t) {
+      final tools = mcpTools.where((t) => t.server.id == s.id).where((t) {
         if (words.isEmpty) return true;
         final hay = '${t.name} ${t.description}'.toLowerCase();
         return words.any(hay.contains);

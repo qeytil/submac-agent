@@ -5,8 +5,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
-import 'always_on.dart';
-
 /// Talks to Telesia's Android side: wake word, floating Live, phone control, SMS,
 /// notifications, scheduled alarms and permission status.
 class SystemBridge {
@@ -22,17 +20,9 @@ class SystemBridge {
   void Function(String state)? onWakeState;
   void Function(String payload)? onNotificationTap;
   void Function(String id)? onAlarm;
-  /// A bot's ringing call was declined from the notification.
-  void Function(String botId)? onBotDecline;
-  /// A bot's call rang out (Android's own timer).
-  void Function(String botId)? onBotMissed;
-  /// Approve / Deny tapped on an approval notification.
-  void Function(String id, bool ok)? onApproval;
-  /// The user replied from a bot's notification (to = conv/<id> or office/<id>).
+  /// The user replied from a notification (to = conv/<id>).
   void Function(String to, String text)? onNotifReply;
-  /// A phone notification matched a bot's watch.
-  void Function(Map<String, dynamic> e)? onNotifEvent;
-  /// The bots' share header (`x-telesia-bg`) from a reply the engine made (the native proxy reads it).
+  /// The background share header (`x-telesia-bg`) from a reply the engine made (the native proxy reads it).
   void Function(String value)? onBackgroundShare;
   /// The user tapped Stop on the "Telesia is using your phone" badge.
   void Function()? onPhoneStop;
@@ -98,24 +88,9 @@ class SystemBridge {
         case 'alarm':
           onAlarm?.call('$a');
           break;
-        case 'botMissed':
-          onBotMissed?.call('$a');
-          break;
-        case 'botDecline':
-          onBotDecline?.call('$a');
-          break;
-        case 'approval':
-          final m = Map<String, dynamic>.from(a as Map);
-          onApproval?.call('${m['id']}', m['ok'] == true);
-          break;
         case 'notifReply':
           final m = Map<String, dynamic>.from(a as Map);
           onNotifReply?.call('${m['to']}', '${m['text'] ?? ''}');
-          break;
-        case 'notifEvent':
-          try {
-            onNotifEvent?.call(Map<String, dynamic>.from(jsonDecode('$a') as Map));
-          } catch (_) {}
           break;
         case 'phoneStop':
           onPhoneStop?.call();
@@ -274,29 +249,23 @@ class SystemBridge {
       await _call('clearTasks');
     } catch (_) {}
   }
-  /// Turns the "Telesia is active" foreground service on or off. With "Always on" (owner 2026-11-08) a finished run does
-  /// not drop it: the turn-off is turned back into the steady line, so the people stay present between runs.
-  Future<void> keepAlive(bool on, {String text = 'Telesia is active'}) {
-    if (!on && AlwaysOn.I.on) return _call('keepAlive', {'on': true, 'text': AlwaysOn.body});
-    return _call('keepAlive', {'on': on, 'text': text});
+  /// Removes one posted notification by its id (an approval card that is no longer waiting).
+  Future<void> cancelNotice(int id) async {
+    try {
+      await _call('ringCancel', {'id': id});
+    } catch (_) {}
   }
-  /// [label]: the line the foreground service shows when the alarm starts Telesia ("<Bot name> · <task title>").
+  /// Turns the "Telesia is active" foreground service on or off.
+  Future<void> keepAlive(bool on, {String text = 'Telesia is active'}) =>
+      _call('keepAlive', {'on': on, 'text': text});
+  /// [label]: the line the foreground service shows when the alarm starts Telesia ("<task title>").
   Future<void> scheduleAlarm(String id, DateTime at, {String label = ''}) =>
       _call('scheduleAlarm', {'id': id, 'at': at.millisecondsSinceEpoch, if (label.isNotEmpty) 'label': label});
   Future<void> cancelAlarm(String id) => _call('cancelAlarm', {'id': id});
 
-  // ---- bots ----
-  /// A bot calls: rings like a phone call, at the top of the screen or full screen.
-  Future<void> ring({required int id, required String botId, required String name, required String reason, bool fullScreen = false}) =>
-      _call('ring', {'id': id, 'bot': botId, 'name': name, 'reason': reason, 'full': fullScreen});
-  Future<void> ringCancel(int id) => _call('ringCancel', {'id': id});
-  /// A message from a bot: its name and one short line, like a text from a colleague.
-  /// [reply] adds a Reply field right in the notification.
-  Future<void> notifyBot({required int id, required String name, required String body, required String payload, bool reply = false}) =>
-      _call('notifyBot', {'id': id, 'name': name, 'body': body, 'payload': payload, 'reply': reply});
-  /// A result or message from the agent ([channel] NotifChannels.agent: "Telesia", red) or a bot (NotifChannels.bots:
-  /// its name, a round face of [initial] on [color]). [body] is already the short summary (NotifText). [reply] adds
-  /// an inline Reply that works with Telesia closed; [high] pops up (it needs the owner).
+  /// A result or message from the agent ([channel] NotifChannels.agent: "Telesia", red). [body] is already the short
+  /// summary (NotifText). [reply] adds an inline Reply that works with Telesia closed; [high] pops up (it needs the
+  /// owner).
   Future<void> notifyFrom(
           {required int id,
           required String channel,
@@ -318,32 +287,6 @@ class SystemBridge {
         'color': color,
         'high': high,
       });
-  /// A team chat post: titled with the team's name, "<Bot>: message" in one conversation per team, inline Reply.
-  /// [needs]: a "[needs you]" post (pops up).
-  Future<void> notifyTeam(
-          {required int id,
-          required String teamId,
-          required String team,
-          required String sender,
-          required String text,
-          String initial = '',
-          int color = 0,
-          bool needs = false}) =>
-      _call('notifyTeam', {
-        'id': id,
-        'team': teamId,
-        'name': team,
-        'sender': sender,
-        'text': text,
-        'initial': initial,
-        'color': color,
-        'needs': needs,
-      });
-  /// A bot asks before doing something risky: Approve / Deny right in the notification.
-  Future<void> notifyApproval({required int id, required String approvalId, required String name, required String title, String body = ''}) =>
-      _call('notifyApproval', {'id': id, 'approval': approvalId, 'name': name, 'title': title, 'body': body});
-  /// The notification watches the phone should report (JSON list of {bot,id,app,kw}).
-  Future<void> setNotifWatches(String json) => _call('setNotifWatches', {'json': json});
 
   // ---- phone control ----
   Future<Uint8List?> a11yShot() async => await _call<Uint8List>('a11yShot');

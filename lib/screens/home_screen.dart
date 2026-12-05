@@ -4,13 +4,6 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../services/bots.dart';
-import 'bots_screen.dart';
-import 'bot_store_screen.dart' show hireFromLink;
-import '../services/hire_links.dart';
-import 'offices_screen.dart';
-import 'approvals_screen.dart';
-import '../services/offices.dart';
 import '../app_state.dart';
 import '../models.dart';
 import '../services/phone_tools.dart';
@@ -27,12 +20,9 @@ import '../widgets/message_view.dart';
 import '../widgets/chat/reply_quote.dart';
 import '../widgets/page_cards.dart' show PageBuildPlan;
 import '../widgets/sidebar.dart';
-import '../widgets/bot_list.dart' show ChiefFace, openBotChat;
-import '../services/bot_status.dart';
 import '../services/cloud.dart';
 import '../widgets/sub_icon.dart';
 import '../widgets/motion.dart';
-import '../widgets/bot_face.dart';
 import '../widgets/chat/activity.dart';
 import '../widgets/chat/activity_groups.dart';
 import '../widgets/chat/activity_panel.dart';
@@ -59,8 +49,6 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     final state = context.read<AppState>();
     state.confirmCallback = _confirm;
-    // The rings in the Bots workspace follow the real run state for the whole session.
-    BotStatus.I.attach(state);
     WidgetsBinding.instance.addPostFrameCallback((_) => state.onSignedIn());
     NativeBridge.onShared = _pullShare;
     NativeBridge.listen();
@@ -68,13 +56,10 @@ class _HomeScreenState extends State<HomeScreen> {
     _state = state;
     state.openRequest.addListener(_openRequested);
     WidgetsBinding.instance.addPostFrameCallback((_) => _openRequested());
-    HireLinks.I.pending.addListener(_openHireLink);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _openHireLink());
   }
 
   @override
   void dispose() {
-    HireLinks.I.pending.removeListener(_openHireLink);
     // After sign-out this screen is gone: a notification tap must not reach it (or open things twice).
     _state?.openRequest.removeListener(_openRequested);
     if (NativeBridge.onShared == _pullShare) NativeBridge.onShared = null;
@@ -83,16 +68,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   AppState? _state;
 
-  /// A "Hire in Telesia" link (telesia.site/b/<code>) opened the app.
-  Future<void> _openHireLink() async {
-    if (!mounted || HireLinks.I.pending.value == null) return;
-    final l = HireLinks.I.take();
-    if (l == null) return;
-    Navigator.of(context).popUntil((x) => x.isFirst);
-    await hireFromLink(context, l.code);
-  }
-
-  /// A notification asked to open an office or the approvals inbox.
+  /// A notification asked to open the inbox or a chat.
   void _openRequested() {
     if (!mounted) return;
     final state = context.read<AppState>();
@@ -100,16 +76,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (r == null) return;
     state.openRequest.value = null;
     Navigator.of(context).popUntil((x) => x.isFirst);
-    if (r == 'approvals') {
-      Navigator.push(context, MaterialPageRoute(builder: (_) => const ApprovalsScreen()));
-    } else if (r == 'inbox' || r.startsWith('inbox/')) {
+    if (r == 'inbox' || r.startsWith('inbox/')) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => InboxScreen(openId: r.startsWith('inbox/') ? r.substring(6) : null)));
-    } else if (r.startsWith('office/') && Offices.I.byId(r.substring(7)) != null) {
-      Navigator.push(context, MaterialPageRoute(builder: (_) => OfficeScreen(officeId: r.substring(7))));
-    } else if (r.startsWith('botchat/')) {
-      // CB-16: a bot's notification opens the Bots workspace on that bot (what you see is where you type).
-      final b = Bots.I.byId(r.substring(8));
-      if (b != null) unawaited(openBotChat(context, b));
     }
   }
 
@@ -122,22 +90,6 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!hasText && !hasFiles) return;
     Navigator.of(context).popUntil((r) => r.isFirst);
     final state = context.read<AppState>();
-    // With a team, shared things can go straight to a bot or an office.
-    if (state.hasTeam) {
-      final to = await pickShareTarget(context);
-      if (to == null || !mounted) return;
-      if (to.startsWith('office:')) {
-        Navigator.push(context, MaterialPageRoute(builder: (_) => OfficeScreen(officeId: to.substring(7), share: m)));
-        return;
-      }
-      if (to.startsWith('bot:')) {
-        final b = Bots.I.byId(to.substring(4));
-        if (b != null) await state.openBot(b);
-      } else {
-        state.newChat();
-      }
-      if (!mounted) return;
-    }
     state.shareInbox.value = m;
   }
 
@@ -156,8 +108,8 @@ class _HomeScreenState extends State<HomeScreen> {
     // Only what this frame shows (v1.13.101): it watched the whole AppState, so the whole chat screen (composer,
     // footer, floating bar) was rebuilt on every streamed batch of words, about 25 times a second during a reply.
     final state = context.read<AppState>();
-    context.select<AppState, (String?, String?, bool, bool, String?)>(
-        (s) => (s.banner, s.currentId, s.messages.isEmpty, s.loadingMessages, Bots.I.byConv(s.currentId)?.name));
+    context.select<AppState, (String?, String?, bool, bool)>(
+        (s) => (s.banner, s.currentId, s.messages.isEmpty, s.loadingMessages));
     final p = Palette.of(context);
     if (state.banner != null) {
       final msg = state.banner!;
@@ -169,13 +121,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(msg, args))));
       });
     }
-    final bot = Bots.I.byConv(state.currentId);
-    // In a bot's chat the phone's Back returns to the chat it was opened over, instead of leaving the app.
     return PopScope(
-      canPop: bot == null,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) unawaited(state.backFromBotChat());
-      },
+      canPop: true,
       child: Scaffold(
       key: _scaffoldKey,
       drawer: const Sidebar(),
@@ -240,13 +187,9 @@ class _HomeScreenState extends State<HomeScreen> {
           right: 0,
           child: ChatFloatBar(
             onMenu: () => _scaffoldKey.currentState?.openDrawer(),
-            // The old header's hold actions live on the menu button now: a bot's profile in its chat, otherwise this
-            // chat's options (or today's allowance on a new chat).
+            // The old header's hold actions live on the menu button now: this chat's options (or today's sheet on a
+            // new chat).
             onMenuHold: () {
-              if (bot != null) {
-                Navigator.push(context, MaterialPageRoute(builder: (_) => BotProfileScreen(botId: bot.id)));
-                return;
-              }
               final c = state.current;
               if (c != null) {
                 showChatActions(context, c);
@@ -254,9 +197,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 showTodaySheet(context);
               }
             },
-            menuLabel: bot != null ? '${bot.name}. Menu. Hold for the profile' : 'Menu. Hold for this chat',
-            callLabel: bot != null ? 'Call ${bot.name}' : 'Call Telesia',
-            onCall: () => bot != null ? state.callBot(bot) : openLive(context),
+            menuLabel: 'Menu. Hold for this chat',
+            callLabel: 'Call Telesia',
+            onCall: () => openLive(context),
             onNew: state.newChat,
             middle: const SizedBox.shrink(),
           ),
@@ -433,52 +376,6 @@ class ChatWordmark extends StatelessWidget {
   }
 }
 
-/// In a bot's chat the wordmark is the bot: its face and name, free on the paper. Tap: the menu (with your
-/// bots and teams). Hold: the bot's profile.
-class BotMark extends StatelessWidget {
-  const BotMark({super.key, required this.bot, required this.onTap});
-  final Bot bot;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    return AnimatedBuilder(
-      animation: Bots.I,
-      builder: (context, _) {
-        final presence = Bots.I.presenceOf(bot);
-        return Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Semantics(
-            button: true,
-            label: '${bot.name}. Open the menu. Hold for the profile',
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                onTap();
-              },
-              onLongPress: () {
-                Navigator.push(context, MaterialPageRoute(builder: (_) => BotProfileScreen(botId: bot.id)));
-              },
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                BotAvatar(bot: bot, size: 26, presence: true, mood: presence == 'working' ? BotMood.thinking : BotMood.idle),
-                const SizedBox(width: Space.x3),
-                Flexible(
-                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(bot.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Brand.serif(size: Lux.wordmark - 2, color: p.text, height: 1.05)),
-                    Text(Bot.presenceLabels[presence] ?? bot.role,
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.captionStyle.copyWith(color: p.faint)),
-                  ]),
-                ),
-              ]),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
 /// BYOK only: there is no cloud allowance to show any more (the long-press menu is unchanged).
 Future<void> showTodaySheet(BuildContext context) async {}
 
@@ -520,7 +417,6 @@ class TodayUsage extends StatelessWidget {
                 child: Text(c.line, style: TextStyle(color: p.text, fontSize: AppText.meta)),
               ),
             ),
-            // Bots and offices have their own share of the allowance (Plan 2.2), shown once there is a bot.
             // Plan 2.4: extra allowance from rewards ("+50k today from 2 hires").
             ValueListenableBuilder<RewardState?>(
               valueListenable: Rewards.I.state,
@@ -531,14 +427,6 @@ class TodayUsage extends StatelessWidget {
                       child: Text(r!.line!, style: TextStyle(color: p.text, fontSize: AppText.meta, fontWeight: FontWeight.w600)),
                     ),
             ),
-            if (Bots.I.bots.isNotEmpty)
-              ValueListenableBuilder<BackgroundShare>(
-                valueListenable: Cloud.background,
-                builder: (context, b, _) => Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(b.line, style: TextStyle(color: p.text, fontSize: AppText.meta)),
-                ),
-              ),
             Text('Free every day. Resets at midnight. Call minutes reset at ${Cloud.calls.value.resetClock}.',
                 style: TextStyle(color: p.muted, fontSize: AppText.micro, height: 1.35)),
           ],
@@ -592,50 +480,19 @@ class ChatGreeting extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final p = palette ?? Palette.of(context);
-    final bot = Bots.I.byConv(convId ?? state.currentId);
-    // Only the plain greeting uses your name (read from the account); a bot's greeting shows the bot instead.
-    final name = bot == null ? state.firstName : '';
-    final List<Widget> words = bot != null
-        ? [
-            Entrance(child: ChiefFace(key: ValueKey('greeting-face-${bot.id}'), bot: bot, size: Lux.greetingFace)),
-            const SizedBox(height: Space.x4),
-            Entrance(
-              delay: LuxMotion.stagger,
-              child: Text(bot.name,
-                  key: const ValueKey('greeting-bot-name'),
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Brand.serif(size: AppText.displayLarge, color: p.text, height: 1.2)),
-            ),
-            if (bot.role.trim().isNotEmpty) ...[
-              const SizedBox(height: Space.x2),
-              Entrance(
-                delay: LuxMotion.stagger * 2,
-                child: Text(bot.role.trim(),
-                    key: const ValueKey('greeting-bot-role'),
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.bodyStyle.copyWith(color: p.muted)),
-              ),
-            ],
-          ]
-        : [
-            // The greeting's letters fade in once per empty chat (keyed by the chat), then it simply stays.
-            // With Remove animations it stands there from the start.
-            Entrance(
-              child: TypingText(
-                name.isEmpty ? tr('What can I do?') : tr('Hi {name}. What can I do?', {'name': name}),
-                key: ValueKey('greeting-${state.currentId}'),
-                textAlign: TextAlign.center,
-                style: Brand.serif(size: AppText.displayLarge, color: p.text, height: 1.2),
-              ),
-            ),
-            const SizedBox(height: Space.x5),
-            // Your team in one quiet line: who is working, what needs you, what got done.
-            Entrance(delay: LuxMotion.stagger * 2, child: const TeamLine()),
-          ];
+    final name = state.firstName;
+    final List<Widget> words = [
+      // The greeting's letters fade in once per empty chat (keyed by the chat), then it simply stays.
+      // With Remove animations it stands there from the start.
+      Entrance(
+        child: TypingText(
+          name.isEmpty ? tr('What can I do?') : tr('Hi {name}. What can I do?', {'name': name}),
+          key: ValueKey('greeting-${state.currentId}'),
+          textAlign: TextAlign.center,
+          style: Brand.serif(size: AppText.displayLarge, color: p.text, height: 1.2),
+        ),
+      ),
+    ];
     return LayoutBuilder(
       builder: (context, c) => SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: Lux.gutter + Space.x4),
@@ -750,8 +607,7 @@ class _ChatListState extends State<ChatList> {
     // Messages Telesia wrote to wake a bot never show; a compact note is a quiet landmark, not a bubble, so it
     // stays in the turn here and shows inside the turn's activity (owner 2026-11-10).
     var visible = all
-        .where((m) =>
-            (m.role == 'user' && !m.content.startsWith(botWakeMark)) || m.role == 'assistant' || AppState.isCompactMark(m))
+        .where((m) => m.role == 'user' || m.role == 'assistant' || AppState.isCompactMark(m))
         .toList();
     // Never show the same file message twice (a repeated send used to show the same photo as a second bubble).
     {
@@ -779,14 +635,8 @@ class _ChatListState extends State<ChatList> {
     for (var k = all.length - 1; k >= 0; k--) {
       final m = all[k];
       if (m.role != 'user') continue;
-      if (m.content.startsWith(botWakeMark)) {
-        final after = all.skip(k + 1).where((x) => x.role == 'assistant').map((x) => x.id).toSet();
-        turnStart = visible.indexWhere((v) => after.contains(v.id));
-        if (turnStart < 0) turnStart = visible.length;
-      } else {
-        turnStart = visible.indexWhere((v) => v.id == m.id);
-        if (turnStart < 0) turnStart = visible.length;
-      }
+      turnStart = visible.indexWhere((v) => v.id == m.id);
+      if (turnStart < 0) turnStart = visible.length;
       break;
     }
     final working = mine ? state.runsHere.where((r) => !r.side).toList() : <AgentRun>[];

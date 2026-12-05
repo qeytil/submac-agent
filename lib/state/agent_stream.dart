@@ -31,27 +31,22 @@ extension AppStateAgentStream on AppState {
   /// The core tools for a short everyday message, plus a door to everything else.
   List<Map<String, dynamic>> _lightTools(String convId) => [
         for (final t in _toolsFor(convId))
-          if (AppState._lightNames.contains('${(t['function'] as Map?)?['name']}') || Bots.names.contains('${(t['function'] as Map?)?['name']}') ||
+          if (AppState._lightNames.contains('${(t['function'] as Map?)?['name']}') ||
               ('${(t['function'] as Map?)?['name']}' == WhatsAppTools.tool && _waTalk(convId)))
             t,
         AppState._moreToolsDef,
       ];
 
 
-  /// CB-45: the `x-telesia-source` of a run's model call. A bot's own wake (or an office job) is bot work; what the
-  /// owner types to a bot is `bot-chat`, billed to the owner's chat bucket, never the bots' share.
+  /// CB-45: the `x-telesia-source` of a run's model call.
   String _usageSource(String convId, {bool side = false}) => UsageSource.pick(
-      officeJob: _officeCtx.containsKey(convId),
-      botConv: Bots.I.byConv(convId) != null,
+      officeJob: false,
+      botConv: false,
       botWork: _backgroundLane(convId),
       sideRun: side);
 
   @visibleForTesting
   String usageSourceForTest(String convId, {bool side = false}) => _usageSource(convId, side: side);
-
-  /// Tests: mark a chat as a bot's own wake ('work', 'call', 'office', 'chat'...), as _botWake does.
-  @visibleForTesting
-  Map<String, String> get botWakeConvsForTest => _botWakeConvs;
 
   /// One model call with the app's time limits (PLAN 1.3): 10 s for headers and 30 s of silence (in [LlmClient]),
   /// one quiet retry before any output, and at 45 s with no word a clear "Telesia is busy. Tap to try again." (the
@@ -199,19 +194,6 @@ extension AppStateAgentStream on AppState {
     if (BrowserAgent.names.contains(name)) return (BrowserAgent.I.label(name, args), none);
     if (BrowserJobs.names.contains(name)) return (BrowserJobs.I.label(name, args), none);
     switch (name) {
-      case 'bot_remember':
-        return ('Taking a note', none);
-      case 'bot_desk':
-        return ('Updating my desk', none);
-      case 'bot_followup':
-      case 'bot_routine':
-        return ('Planning ahead', none);
-      case 'bot_watch':
-        return ('Setting a watch', none);
-      case 'bot_call':
-        return ('Calling you', none);
-      case 'bot_ask':
-        return ('Asking {name}', {'name': '${args['bot'] ?? 'a colleague'}'});
       case 'docs_share':
         return ('Sharing to the Docs', none);
       case 'docs_list':

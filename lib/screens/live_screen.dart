@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
-import '../services/bots.dart';
 import '../services/cloud.dart';
 import '../services/live_controller.dart';
 import '../services/live_keys.dart';
@@ -13,8 +12,6 @@ import '../widgets/ask_bar.dart';
 import '../widgets/composer.dart';
 import '../ui/tokens.dart';
 import '../ui/haptics.dart';
-import '../widgets/bot_face.dart';
-import '../widgets/sub_avatar.dart';
 import '../widgets/surface.dart';
 import '../services/full_access.dart';
 import '../ui/i18n.dart';
@@ -171,7 +168,6 @@ class _LiveScreenState extends State<LiveScreen> {
       },
       child: Scaffold(
         body: CallView(
-          bot: Bots.I.byId(state.liveCtl.botId ?? ''),
           status: _statusText,
           phase: switch (_s.status) {
             LiveStatus.connecting || LiveStatus.thinking => CallPhase.thinking,
@@ -205,13 +201,10 @@ class _LiveScreenState extends State<LiveScreen> {
 enum CallPhase { thinking, listening, speaking, muted, ended }
 
 /// The call, drawn from plain values so it can be shown and tested on its own (owner, 2026-10-23):
-/// no boxes, no rings, no glow, Telesia's own icons, few words, Telesia's motion. Two styles:
-/// * Telesia call ([bot] null): the Telesia mark alone on the paper, calm, breathing a touch with the voice.
-/// * Bot call: that bot's face (reacting to the call), its name and its role.
+/// no boxes, no rings, no glow, Telesia's own icons, few words, Telesia's motion.
 class CallView extends StatelessWidget {
   const CallView({
     super.key,
-    required this.bot,
     required this.status,
     required this.phase,
     this.level = 0,
@@ -232,7 +225,6 @@ class CallView extends StatelessWidget {
     this.extras = const [],
   });
 
-  final Bot? bot;
   final String status;
   final CallPhase phase;
   final double level;
@@ -254,13 +246,6 @@ class CallView extends StatelessWidget {
   final VoidCallback onEnd;
   final List<Widget> extras;
 
-  BotMood get _mood => switch (phase) {
-        CallPhase.listening => BotMood.listening,
-        CallPhase.speaking => BotMood.speaking,
-        CallPhase.thinking => BotMood.thinking,
-        _ => BotMood.idle,
-      };
-
   MarkMode get _mark => switch (phase) {
         CallPhase.thinking => MarkMode.thinking,
         CallPhase.speaking => MarkMode.working,
@@ -270,44 +255,21 @@ class CallView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    final b = bot;
     final lv = level.clamp(0.0, 1.0);
     final quiet = phase == CallPhase.muted || phase == CallPhase.ended;
     final ended = phase == CallPhase.ended;
-    final Widget centre = b == null
-        ? Column(key: const ValueKey('telesia-call'), mainAxisSize: MainAxisSize.min, children: [
-            RepaintBoundary(
-              child: AnimatedScale(
-                duration: SubMotion.quick,
-                curve: SubMotion.settle,
-                scale: quiet ? 0.94 : 1 + 0.08 * lv,
-                child: AnimatedOpacity(duration: SubMotion.base, opacity: quiet ? 0.45 : 1, child: AgentMark(size: 96, mode: _mark)),
-              ),
-            ),
-            const SizedBox(height: Space.x6),
-            Text('Telesia', style: Brand.display(size: 40, color: p.text)),
-          ])
-        : Column(key: const ValueKey('bot-call'), mainAxisSize: MainAxisSize.min, children: [
-            RepaintBoundary(
-              child: AnimatedScale(
-                duration: SubMotion.quick,
-                curve: SubMotion.settle,
-                scale: 1 + 0.05 * lv,
-                // The face the owner chose for this bot (Grok-style avatar); an older animated face still reacts to the call.
-                child: AvatarSpec.parse(b.look) != null || (b.look ?? '').isEmpty
-                    ? AnimatedOpacity(
-                        duration: SubMotion.base,
-                        opacity: quiet ? 0.6 : 1,
-                        child: SubAvatar(spec: AvatarSpec.parse(b.look) ?? AvatarSpec.seeded(b.id), size: 132),
-                      )
-                    : BotFace(mood: _mood, seed: b.id, size: 132, dim: quiet || !b.active),
-              ),
-            ),
-            const SizedBox(height: Space.x6),
-            Text(b.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Brand.display(size: 40, color: p.text)),
-            const SizedBox(height: Space.x1),
-            Text(b.role, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.metaStyle.copyWith(color: p.muted)),
-          ]);
+    final Widget centre = Column(key: const ValueKey('telesia-call'), mainAxisSize: MainAxisSize.min, children: [
+      RepaintBoundary(
+        child: AnimatedScale(
+          duration: SubMotion.quick,
+          curve: SubMotion.settle,
+          scale: quiet ? 0.94 : 1 + 0.08 * lv,
+          child: AnimatedOpacity(duration: SubMotion.base, opacity: quiet ? 0.45 : 1, child: AgentMark(size: 96, mode: _mark)),
+        ),
+      ),
+      const SizedBox(height: Space.x6),
+      Text('Telesia', style: Brand.display(size: 40, color: p.text)),
+    ]);
     return SafeArea(
       child: Column(
         children: [

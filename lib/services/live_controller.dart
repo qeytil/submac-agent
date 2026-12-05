@@ -48,18 +48,14 @@ class LiveController extends ChangeNotifier {
   };
 
   /// Starts a call. [floating] shows it over other apps (wake word, "Float").
-  /// The bot on this call (null for a normal Telesia call).
-  String? botId;
-
-  Future<String?> start({bool floating = false, String mode = 'popup', String? persona, String? voice, String? opening, String? convId, String? bot}) async {
+  Future<String?> start({bool floating = false, String mode = 'popup', String? persona, String? voice, String? opening, String? convId}) async {
     if (session != null) {
       if (floating && !this.floating) await float(mode: mode);
       return null;
     }
     await LiveKeys.load();
     if (!app.liveAvailable && !LiveKeys.enabled) return 'needs_key';
-    _again = () => start(mode: mode, persona: persona, voice: voice, opening: opening, convId: convId, bot: bot);
-    botId = bot;
+    _again = () => start(mode: mode, persona: persona, voice: voice, opening: opening, convId: convId);
     final s = LiveSession(
       voice: (voice != null && voice.isNotEmpty) ? voice : app.liveVoice,
       systemPrompt: '${persona == null || persona.isEmpty ? '' : '$persona\n\n'}${app.liveSystemPrompt(convId: convId)}\n'
@@ -81,7 +77,6 @@ class LiveController extends ChangeNotifier {
     _checkedTurn = -1;
     _lastPushedTurns = -1;
     app.beginLiveCall();
-    // A bot's call is saved in that bot's own chat.
     if (convId != null && convId.isNotEmpty) app.liveConvId = convId;
     app.onLiveTaskNews = s.inject;
     s.addListener(_onChange);
@@ -117,14 +112,13 @@ class LiveController extends ChangeNotifier {
       unawaited(_endAfterGoodbye());
       return 'Ending the call now. Say a very short goodbye (a few words) and nothing else.';
     }
-    final bid = botId;
-    if (name == 'recall') return app.recall('${args['query'] ?? ''}', botId: bid);
+    if (name == 'recall') return app.recall('${args['query'] ?? ''}');
     if (screenTools.contains(name) && session != null && !floating) {
       // Out of the way: float the call, or at least move Telesia to the back, so the real app is on screen.
       if (!await float(mode: 'orb')) await SystemBridge.I.moveToBack();
       await Future<void>.delayed(const Duration(milliseconds: 350));
     }
-    final job = app.runToolWithApproval(name, args, convId: bid == null ? null : app.botConvFor(bid));
+    final job = app.runToolWithApproval(name, args);
     try {
       return await job.timeout(stepLimit);
     } on TimeoutException {
@@ -356,9 +350,6 @@ class LiveController extends ChangeNotifier {
     notifyListeners();
     // The call's screen steps (no chat of their own) end with the call, not 2 minutes later by the watchdog (T-19).
     TaskBubble.I.runEnded(ScreenControl.live);
-    // Taken now: a call placed again right after this one sets its own bot.
-    final bid = botId;
-    botId = null;
     // The screen closes at once; the cleanup runs behind it.
     unawaited(() async {
       try {
@@ -368,11 +359,7 @@ class LiveController extends ChangeNotifier {
         // Somali turns still being written down again are put right before the call is saved.
         await s.settleFixes();
         final conv = await app.saveLiveTranscript(turns);
-        if (bid != null) {
-          await app.botCallEnded(bid, turns.length);
-        } else {
-          await app.liveCallEnded(turns, conv);
-        }
+        await app.liveCallEnded(turns, conv);
       }());
       // A new call already started (Call again): it holds the microphone now, so leave it be.
       if (session == null) {

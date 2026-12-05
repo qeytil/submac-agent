@@ -2,15 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../app_state.dart';
-import 'bots.dart';
 import 'browser_agent.dart';
-import 'offices.dart';
 import 'screen_control.dart';
 import 'system_bridge.dart';
 import 'tools.dart';
 import 'whatsapp.dart';
 
-/// The floating chat while Telesia or a bot drives the screen, and the one place that decides when the
+/// The floating chat while Telesia drives the screen, and the one place that decides when the
 /// "Telesia is using your phone" badge comes down.
 ///
 /// Every screen step (phone control, WhatsApp hands, the browser) passes through [stepStarted]/[stepFinished];
@@ -47,7 +45,6 @@ class TaskBubble {
     if (_app != null) return;
     _app = app;
     app.addListener(_changed);
-    Offices.I.addListener(_changed);
     SystemBridge.I.onBubble = _onAction;
   }
 
@@ -131,19 +128,13 @@ class TaskBubble {
     final app = _app;
     if (app == null) return false;
     if (app.asks.any((a) => a.convId == id)) return true;
-    final bot = Bots.I.byConv(id);
-    return bot != null && Offices.I.pending.any((a) => a.botId == bot.id);
+    return false;
   }
 
   BubbleAsk? _askFor(String id, String who) {
     final c = _confirm;
     if (c != null && c.convId == id) {
       return BubbleAsk(id: c.id, kind: 'confirm', who: who, title: c.req.title, body: c.req.body, editText: c.req.edit?.value);
-    }
-    final bot = Bots.I.byConv(id);
-    if (bot != null) {
-      final a = Offices.I.pending.where((x) => x.botId == bot.id).firstOrNull;
-      if (a != null) return BubbleAsk(id: a.id, kind: 'approval', who: who, title: a.title, body: a.body, editText: a.editText);
     }
     final q = _app?.asks.where((a) => a.convId == id).firstOrNull;
     if (q != null) {
@@ -195,8 +186,7 @@ class TaskBubble {
       return;
     }
     final id = focus!.id;
-    final bot = Bots.I.byConv(id);
-    final who = bot?.name ?? 'Telesia';
+    final who = 'Telesia';
     final run = app.runs.where((r) => r.convId == id && !r.side).firstOrNull;
     final lines = bubbleLines(app.messagesOf(id).map((m) => (m.role, m.content)));
     final state = bubbleState(
@@ -247,23 +237,17 @@ class TaskBubble {
             e.edited = true;
           }
           _confirm!.answer(true);
-        } else {
-          unawaited(Offices.I.answer(id, true, edited: text));
         }
         break;
       case 'edit': // Edit with no text to change: tell the asker the user wants something different.
         if (_confirm?.id == id) {
           _confirm!.req.wantsChange = true;
           _confirm!.answer(false);
-        } else {
-          unawaited(Offices.I.answer(id, false, change: true));
         }
         break;
       case 'notnow':
         if (_confirm?.id == id) {
           _confirm!.answer(false);
-        } else {
-          unawaited(Offices.I.answer(id, false));
         }
         break;
       case 'open':

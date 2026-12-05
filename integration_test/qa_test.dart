@@ -5,8 +5,6 @@
 // "QAERR:" for failures and exceptions. Never part of the normal test run.
 import 'package:agent/app_state.dart';
 import 'package:agent/main.dart' as app;
-import 'package:agent/screens/bot_store_screen.dart';
-import 'package:agent/screens/bots_screen.dart';
 import 'package:agent/widgets/output_cards.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -305,46 +303,6 @@ void main() {
       await tester.tapAt(const Offset(395, 420));
       await wait(800);
     });
-    // ---------------------------------------------------------------- 4) bots
-    await step('bot store', () async {
-      await backHome();
-      app.appNavKey.currentState!.push(MaterialPageRoute(builder: (_) => const BotStoreScreen()));
-      await wait(4000);
-      await shot('40_botstore');
-      if (await tapText('Get')) {
-        await shot('41_get_dialog');
-        // Confirm whatever the hire flow asks.
-        for (final t in ['Get', 'Hire', 'Continue', 'OK', 'Done']) {
-          if (find.text(t).evaluate().isNotEmpty) {
-            await tapText(t, last: true);
-            await wait(2500);
-            await shot('42_after_$t');
-          }
-        }
-      }
-    });
-    await step('team', () async {
-      await backHome();
-      app.appNavKey.currentState!.push(MaterialPageRoute(builder: (_) => const BotsScreen()));
-      await wait(3500);
-      await shot('43_team');
-      // Open the first bot card a person would tap.
-      final cards = find.byType(InkWell);
-      if (cards.evaluate().length > 3) {
-        await tester.tap(cards.at(2), warnIfMissed: false);
-        await wait(3000);
-        await shot('44_bot_open');
-        for (final t in ['Run now', 'Run', 'Start', 'Try it']) {
-          if (find.text(t).evaluate().isNotEmpty) {
-            await tapText(t);
-            await wait(30000);
-            await shot('45_bot_ran');
-            break;
-          }
-        }
-      }
-    });
-
     // ---------------------------------------------------------------- 6) sign out and back in
     await step('sign out', () async {
       await Supabase.instance.client.auth.signOut();

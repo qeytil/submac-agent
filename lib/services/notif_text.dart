@@ -1,22 +1,15 @@
 // Notifications that say who it is from and what came of the work (owner 2026-11-05: "never 'Running your scheduled
 // task'; show a short summary of the result"). Plain functions, so the wording, the channel and the reply routing
 // are tested without a phone. Android draws them (android_native/Notifier.kt); the flow is in docs/notifications.md.
-import '../widgets/sub_avatar.dart';
 import 'bg_runs.dart';
 import 'no_reply.dart';
 
-/// Who a notification is from. Each has its own Android channel, so the owner can tune them apart.
+/// Who a notification is from.
 enum NotifFrom {
   /// The owner's own Telesia (its main chat, its scheduled tasks): title "Telesia", Telesia red accent.
   agent,
 
-  /// One of the owner's bots, in its private chat: titled with the bot's name, its avatar colour as the icon.
-  bot,
-
-  /// A team chat: titled with the team's name, each line "<Bot name>: message", one conversation per team.
-  team,
-
-  /// Work running with Telesia closed (the foreground line "Nova · Hourly news"): silent, low priority.
+  /// Work running with Telesia closed (the foreground line): silent, low priority.
   work,
 }
 
@@ -26,8 +19,6 @@ class NotifChannels {
   NotifChannels._();
 
   static const agent = 'telesia_agent_v3';
-  static const bots = 'telesia_bots_v3';
-  static const teams = 'telesia_teams_v3';
   static const work = 'telesia_work_v2';
 
   /// Channels from before the chime: removed so the phone's settings list only the ones in use. This must match
@@ -45,8 +36,6 @@ class NotifChannels {
 
   static String of(NotifFrom from) => switch (from) {
         NotifFrom.agent => agent,
-        NotifFrom.bot => bots,
-        NotifFrom.team => teams,
         NotifFrom.work => work,
       };
 }
@@ -58,26 +47,17 @@ class NotifText {
   /// The longest summary a result notification carries.
   static const maxSummary = 240;
 
-  /// The title for [from]: "Telesia" for the agent, the bot's name, the team's name.
-  static String title(NotifFrom from, {String bot = '', String team = ''}) {
-    final b = bot.trim(), t = team.trim();
+  /// The title for [from]: "Telesia" for the agent, else the sender's name.
+  static String title(NotifFrom from, {String sender = ''}) {
+    final s = sender.trim();
     return switch (from) {
       NotifFrom.agent => 'Telesia',
-      NotifFrom.bot => b.isEmpty ? 'Telesia' : b,
-      NotifFrom.team => t.isEmpty ? (b.isEmpty ? 'Team' : b) : t,
-      NotifFrom.work => b.isEmpty ? 'Telesia' : b,
+      NotifFrom.work => s.isEmpty ? 'Telesia' : s,
     };
   }
 
-  /// The line while work runs with Telesia closed: "Nova · Hourly news" (never "Running your scheduled task").
+  /// The line while work runs with Telesia closed: "<name> · <task>" (never "Running your scheduled task").
   static String running(String sender, String task) => BgRun.line(sender, BgRun.title(task, fallback: ''));
-
-  /// One line of a team conversation: "Nova: the draft is ready".
-  static String teamLine(String bot, String text) {
-    final s = summary(text, max: 200, lines: 2);
-    final n = bot.trim();
-    return n.isEmpty ? s : '$n: $s';
-  }
 
   static final _fence = RegExp(r'```[\s\S]*?(```|$)');
   static final _field = RegExp(r'"(title|headline|summary|text|caption)"\s*:\s*"((?:[^"\\]|\\.){3,})"');
@@ -160,60 +140,31 @@ class NotifText {
   }
 }
 
-/// Where a reply typed in a notification goes. The payload is the one the notification opens: 'office/<id>' (a team
-/// chat), 'conv/<id>' (a bot's private chat or Telesia's own chat), 'botchat/<bot id>'.
+/// Where a reply typed in a notification goes. The payload is the one the notification opens: 'conv/<id>' (Telesia's
+/// own chat).
 class NotifRoute {
   const NotifRoute(this.from, this.id);
 
   final NotifFrom from;
 
-  /// The team id, the chat id, or the bot id (for 'botchat/').
+  /// The chat id.
   final String id;
 
-  static NotifRoute? parse(String to, {bool Function(String convId)? isBotConv}) {
+  static NotifRoute? parse(String to) {
     final p = to.trim();
     String rest(String pre) => p.substring(pre.length).trim();
-    if (p.startsWith('office/') && rest('office/').isNotEmpty) return NotifRoute(NotifFrom.team, rest('office/'));
-    if (p.startsWith('botchat/') && rest('botchat/').isNotEmpty) return NotifRoute(NotifFrom.bot, rest('botchat/'));
-    if (p.startsWith('conv/') && rest('conv/').isNotEmpty) {
-      final c = rest('conv/');
-      return NotifRoute((isBotConv?.call(c) ?? false) ? NotifFrom.bot : NotifFrom.agent, c);
-    }
+    if (p.startsWith('conv/') && rest('conv/').isNotEmpty) return NotifRoute(NotifFrom.agent, rest('conv/'));
     return null;
   }
 
   /// The payload for this route (what a tap opens and what Reply answers).
-  String get payload => switch (from) {
-        NotifFrom.team => 'office/$id',
-        _ => 'conv/$id',
-      };
+  String get payload => 'conv/$id';
 }
 
-/// A bot's notification icon: its first letter on its avatar colour (Notifier draws it). The agent has none (its
-/// own Telesia mark and red accent).
+/// The agent's accent, so its notifications never look like anything else.
 class NotifFace {
-  const NotifFace(this.initial, this.color);
-
-  final String initial;
-
-  /// ARGB.
-  final int color;
-
-  static NotifFace of(String name, int color) {
-    final n = name.trim();
-    final first = n.isEmpty ? '?' : String.fromCharCodes(n.runes.take(1)).toUpperCase();
-    return NotifFace(first, color);
-  }
-
-  /// A bot's face: its avatar colour (the owner's pick, else its own seeded one), its first letter.
-  static NotifFace ofBot(String id, String name, String? look) {
-    final spec = AvatarSpec.parse(look) ?? AvatarSpec.seeded(id);
-    return of(name, AvatarSpec.colorOf(spec.color).toARGB32());
-  }
+  NotifFace._();
 
   /// Telesia red, for the agent's accent.
   static const agentAccent = 0xFFC2361B;
-
-  /// The calm ink every bot notification used before; kept for teams.
-  static const ink = 0xFF17150F;
 }

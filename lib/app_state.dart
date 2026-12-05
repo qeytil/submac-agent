@@ -24,9 +24,6 @@ import 'services/forged_tools.dart';
 import 'services/mcp_oauth.dart';
 import 'services/mcp_known.dart';
 import 'services/mcp_routes.dart';
-import 'services/team_key.dart';
-import 'services/team_status.dart';
-import 'services/team_floor.dart';
 import 'services/no_reply.dart';
 import 'services/pending_turns.dart';
 import 'services/screen_lease.dart';
@@ -36,8 +33,6 @@ import 'services/ai_models.dart';
 import 'services/setup_tools.dart';
 import 'services/projects.dart';
 import 'services/bot_llm.dart';
-import 'bot_agent/bot_agent_config.dart';
-import 'bot_agent/bot_agent_engine.dart';
 import 'services/byok.dart';
 import 'services/media_gen.dart';
 import 'services/media_providers.dart';
@@ -77,9 +72,6 @@ import 'services/browser_agent.dart';
 import 'services/browser_jobs.dart';
 import 'services/browser/skill_sync.dart';
 import 'services/bot_package.dart';
-import 'services/bots.dart';
-import 'services/bot_powers.dart';
-import 'services/bot_sync.dart';
 import 'services/events.dart';
 import 'services/inbox.dart';
 import 'services/skill_library.dart';
@@ -102,18 +94,9 @@ import 'services/whatsapp.dart';
 import 'services/telegram_bridge.dart';
 import 'services/doc_maker.dart';
 import 'services/life_tools.dart';
-import 'services/offices.dart';
-import 'services/digital_human/bot_minds.dart';
-import 'services/bot_assign.dart';
-import 'services/bot_admin.dart';
 import 'services/model_bridge.dart';
-import 'services/missions.dart';
-import 'services/bot_status.dart';
-import 'services/bot_manner.dart';
-import 'services/team_run.dart';
 import 'widgets/chat/reply_quote.dart' show ReplyRef, ReplyCodec;
 import 'widgets/composer.dart' show Composer;
-import 'services/roles.dart';
 import 'services/full_access.dart';
 import 'services/trust.dart';
 import 'services/image_once.dart';
@@ -126,17 +109,12 @@ import 'services/tool_scope.dart';
 import 'services/constraints.dart';
 import 'services/house_rules.dart';
 import 'services/outbound_guard.dart';
-import 'services/always_on.dart';
-import 'services/bot_runtime.dart';
-import 'services/bot_inbox.dart';
 import 'services/chat_compact.dart';
 import 'services/context_window.dart';
 import 'services/thinking_level.dart';
 
 part 'state/agent_runner.dart';
 part 'state/agent_stream.dart';
-part 'state/bots_controller.dart';
-part 'state/missions_controller.dart';
 part 'state/chat_controller.dart';
 part 'state/connectors.dart';
 part 'state/live_calls.dart';
@@ -319,35 +297,7 @@ class AppState extends ChangeNotifier {
   /// Runs a tool, asking the user first when the action is risky (Ask mode).
   /// Runs a tool and never lets it crash the task: any failure comes back to the model as a plain,
   /// actionable message, so it can fix its inputs, try another way, or tell the user.
-  // ---------- bots ----------
-  /// Bot chats with a wake running now (and the kind of wake).
-  final Map<String, String> _botWakeConvs = {};
-
-  /// The final reply of a team's mission job, by its run key, for Missions.runEnded.
-  final Map<String, String> _missionReplies = {};
-
-  /// CB-17: the rows the running (or just finished) wake in each bot chat wrote itself. A silent wake removes only
-  /// these, never what the owner typed meanwhile or the quick replies to it.
-  final Map<String, Set<String>> _wakeRows = {};
-
-  /// Where the phone's Back goes from a bot's chat: the chat that was open before the first bot chat
-  /// (null = a new chat). Set only while a bot chat is open (see backFromBotChat).
-  String? _backFromBot;
-  bool _botOpenedOver = false;
-
-  /// Plan 2.2 office caps: most steps one piece of office work may take (a teammate's budget per task, the Chief's
-  /// planning round). Answering the owner keeps the normal limit. Near the cap the bot is told to wrap up.
-  static int officeStepCap(String kind, {bool browsing = false}) => switch (kind) {
-        'reply' => 30,
-        'mention' => 10,
-        'react' => browsing ? 60 : 25,
-        'assign' => browsing ? 60 : 25,
-        'mission' => browsing ? 80 : 40,
-        'task' || 'unblock' => browsing ? 60 : 25,
-        _ => 10, // chief, review, digest
-      };
-
-  /// Why a piece of bot work failed, from its error text: credit (allowance used up) | offline | busy | other.
+  /// Why a piece of work failed, from its error text: credit (allowance used up) | offline | busy | other.
   static String failureOf(String e) {
     if (RegExp(r'allowance|done a lot today|refreshes tomorrow|resting until tomorrow', caseSensitive: false).hasMatch(e)) return 'credit';
     if (RegExp(r"you're offline|connection dropped|took too long|network error|socketexception|failed host lookup|connection (refused|reset|closed)|timed? ?out|no internet", caseSensitive: false).hasMatch(e)) return 'offline';
@@ -355,45 +305,11 @@ class AppState extends ChangeNotifier {
     return 'other';
   }
 
-  /// One "paused" line a day in a bot's activity log when its share of the allowance is used.
-  static const bgPausedText = 'Paused until tomorrow to save your daily allowance';
-  /// The bot whose call is ringing, and what it prepared to say.
-  String? _ringing;
-  final Map<String, String> _ringText = {};
-  Timer? _ringTimer;
-  /// The in-app incoming call screen watches this.
-  final ValueNotifier<Bot?> incomingCall = ValueNotifier<Bot?>(null);
 
-  // ---------- "From Telesia" in chat ----------
-  static const _teamConvKey = 'team_conv_id';
-  static const _teamPostedKey = 'team_posted';
-  bool _mirroring = false;
 
-  /// Bots doing their first job right now (plan 5.2 hire flow): their first result is counted once it lands.
-  final Set<String> _firstJob = {};
-
-  // ---------- offices ----------
-  /// Office work running right now (its team key, see TeamKey) -> its office. Office work runs under its own key and
-  /// its own opencode session, never in the bot's private chat (bots team audit 2026-11-04).
-  final Map<String, String> _officeCtx = {};
-  /// Office jobs running now, by team key. No cap on how many run at once, or on one bot doing two (owner
-  /// 2026-11-04: bots work natively and in parallel).
-  final Map<String, OfficeLiveJob> _officeJobs = {};
-  /// Bots running an office job now.
-  Set<String> get _officeBusy => {for (final j in _officeJobs.values) j.botId};
-  /// The office the user is looking at (no notifications for it, unread stays 0).
-  String? viewingOffice;
-  /// Opens an office or the approvals inbox from a notification (the home screen listens).
   final ValueNotifier<String?> openRequest = ValueNotifier<String?>(null);
 
-  Timer? _retryTimer;
 
-  /// "Always on" (owner 2026-11-08): the few-minute local pulse that re-asserts the steady foreground service and
-  /// catches a heartbeat the OS killed and never redelivered. Null while "Always on" is off.
-  Timer? _alwaysOnPulse;
-
-  /// Per-person event debounce (owner 2026-11-08): a burst of events for one person becomes one wake with one digest.
-  final Map<String, Timer> _botEventTimers = {};
 
   /// Time until the daily cloud allowance refreshes (midnight UTC), plus a few minutes.
   static Duration _untilAllowanceResets() {
@@ -536,11 +452,6 @@ class AppState extends ChangeNotifier {
   /// Test seam: when set, _runAgent registers the run (guards included) and then runs this instead of the model loop.
   @visibleForTesting
   static Future<void> Function(AppState app, AgentRun run)? debugRunAgent;
-
-  /// Tests: stands in for the engine in a team turn (after its model and lane are chosen), with that [model].
-  @visibleForTesting
-  static Future<String> Function(Bot b, String key, String system, String task,
-      {required Map<String, String> model, bool background, String? officeJob})? debugTeamTurn;
 
   /// Each picture goes to the model once; later steps get a one-line note (PLAN 1.4).
   final ImageOnce _imagesOnce = ImageOnce();
@@ -738,18 +649,21 @@ class AppState extends ChangeNotifier {
   /// Chats running a scheduled task right now: they notify with a one-line result only.
   final Set<String> _scheduledConvs = {};
 
-  /// Alarms wait here until Telesia has loaded its bots and scheduled tasks (see AlarmGate; opened by initLocal).
+  /// True when this chat's run is background work (a scheduled task): it bills to the background lane.
+  bool _backgroundLane(String convId) => _scheduledConvs.contains(convId);
+
+  /// One "paused" line a day when the daily allowance is used up.
+  static const bgPausedText = 'Paused until tomorrow to save your daily allowance';
+
+  /// Alarms wait here until Telesia has loaded its scheduled tasks (see AlarmGate; opened by initLocal).
   final AlarmGate _alarmGate = AlarmGate();
 
-  /// Telesia was started by an alarm or a restart with no screen (a bot's scheduled task with the app closed).
+  /// Telesia was started by an alarm or a restart with no screen (a scheduled task with the app closed).
   bool headless = false;
 
-  /// A run nobody is watching: a bot's own wake or a scheduled run, in a chat that is not on screen (BgRun).
-  /// Team work (a team key) is unattended while Telesia is not on screen at all (2026-11-05: a team's work with the app
-  /// closed waited three hours on an approval card nobody could see).
+  /// A run nobody is watching: a scheduled run, in a chat that is not on screen (BgRun).
   bool unattendedRun(String? convId) => convId != null &&
-      (TeamKey.isKey(convId) ? !appVisible :
-      BgRun.unattended(wakeKind: _botWakeConvs[convId], scheduled: _scheduledConvs.contains(convId), onScreen: appVisible && currentId == convId));
+      BgRun.unattended(scheduled: _scheduledConvs.contains(convId), onScreen: appVisible && currentId == convId);
 
   /// Apps being signed in to right now (by preset id or url), for the spinner on their row.
   final Set<String> mcpSigningIn = {};
@@ -1004,8 +918,6 @@ class AppState extends ChangeNotifier {
   void imagesSentForTest(String convId) => _imagesOnce.commit(convId);
   @visibleForTesting
   Map<String, List<ChatMessage>> get listsForTest => _lists;
-  @visibleForTesting
-  Map<String, String> get botWakeConvsForTest => _botWakeConvs;
   @visibleForTesting
   Map<String, String> get resumeNotesForTest => _resumeNotes;
   @visibleForTesting
@@ -1310,13 +1222,11 @@ class UserAsk {
 /// What a tool call needs before it runs (see AppStateTools.toolGate): refused outright ([blocked]), the user's OK
 /// ([ask], shown on the approval card), or nothing. The agent core turns [ask] into a Genkit interrupt.
 class ToolGate {
-  ToolGate({this.ask, this.kind = '', this.field, this.worker, this.office, this.whatsapp = false, this.refusal = '', this.req}) : blocked = null;
+  ToolGate({this.ask, this.kind = '', this.field, this.whatsapp = false, this.refusal = '', this.req}) : blocked = null;
   ToolGate.blocked(String this.blocked)
       : ask = null,
         kind = '',
         field = null,
-        worker = null,
-        office = null,
         whatsapp = false,
         refusal = '',
         req = null;
@@ -1324,8 +1234,6 @@ class ToolGate {
       : blocked = null,
         ask = null,
         kind = '',
-        worker = null,
-        office = null,
         refusal = '';
 
   final String? blocked;
@@ -1336,8 +1244,6 @@ class ToolGate {
 
   /// The editable field of a send (path in the arguments, label), when the card lets the user edit the text.
   final (String, String)? field;
-  final Bot? worker;
-  final Office? office;
   final bool whatsapp;
 
   /// What the model reads when the user said no (or, set by presentApproval, when nobody answered in time).
@@ -1354,23 +1260,3 @@ class ToolGate {
       };
 }
 
-
-/// One office job running now (bots team audit 2026-11-04): who, for which team, what kind, and its live line.
-class OfficeLiveJob {
-  OfficeLiveJob(
-      {required this.botId, required this.officeId, required this.kind, this.taskId = '', this.thread = '', this.instruction = '', this.depth = 0, this.cause = ''})
-      : started = DateTime.now();
-
-  /// The chain this job is part of (OfficeJob.depth / cause), for the posts it makes mid-turn.
-  final int depth;
-  final String cause;
-  final String botId;
-  /// The owner post a thread of answers is about (OfficeJob.thread), or ''.
-  final String thread;
-  final String instruction;
-  final String officeId;
-  final String kind;
-  final String taskId;
-  final DateTime started;
-  String status = 'Getting started';
-}

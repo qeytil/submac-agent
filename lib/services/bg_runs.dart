@@ -85,9 +85,9 @@ class BgRun {
     return 'Needs your OK: ${cut.isEmpty ? 'an action' : cut}. Open Telesia to allow it.';
   }
 
-  /// How a bot's result reaches the owner. A result they asked for on a schedule (a "message" routine or scheduled
-  /// task) always notifies, outside quiet hours: the bot's daily message cap is for messages it starts itself (owner
-  /// 2026-11-05: an hourly news task went quiet after the third run). [allowed] is what Bots.allow gave.
+  /// How a result reaches the owner. A result they asked for on a schedule (a "message" routine or scheduled
+  /// task) always notifies, outside quiet hours: the daily message cap is for messages started on their own (owner
+  /// 2026-11-05: an hourly news task went quiet after the third run). [allowed] is what the outreach rule gave.
   static String outreach({required String wakeKind, required String want, required String allowed, required bool quiet}) {
     if (wakeKind == 'message' && want == 'message' && allowed == 'note' && !quiet) return 'message';
     return allowed;

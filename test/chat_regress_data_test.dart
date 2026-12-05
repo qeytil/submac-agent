@@ -9,7 +9,6 @@ import 'dart:io';
 
 import 'package:agent/app_state.dart';
 import 'package:agent/models.dart';
-import 'package:agent/services/bots.dart';
 import 'package:agent/services/chat_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -146,72 +145,6 @@ void main() {
       await s.wipe();
       final left = tmp.listSync(recursive: true).whereType<File>().map((f) => f.path.split('/').last).where((n) => n.startsWith('c1'));
       expect(left, isEmpty);
-    });
-  });
-
-  // ---------------------------------------------------------------- CB-17 a silent bot wake deletes the owner's message
-  group('CB-17 a silent bot wake removes only its own rows', () {
-    late Directory tmp;
-    late AppState s;
-    final bot = Bot(id: 'b17', name: 'Nova', role: 'Researcher', persona: '')
-      ..active = true
-      ..convId = 'conv-b17';
-    late List<ChatMessage> list;
-    late Set<String> wakeIds;
-
-    setUp(() async {
-      SharedPreferences.setMockInitialValues({});
-      tmp = await Directory.systemTemp.createTemp('cb17');
-      PathProviderPlatform.instance = _Docs(tmp.path);
-      Bots.I.bots.add(bot);
-      s = AppState();
-      s.repo.testUserId = 'u17';
-      final mark = ChatMessage(id: 'w0', role: 'user', content: '$botWakeMark[Woken: check-in]\nThis is your regular check-in.');
-      final call = ChatMessage(id: 'w1', role: 'assistant', content: '', toolCalls: [ToolCall(id: 't1', name: 'web_search', arguments: '{}')]);
-      final result = ChatMessage(id: 'w2', role: 'tool', content: 'results', toolCallId: 't1', name: 'web_search');
-      // Typed by the owner while the wake was working (steer path), and the quick side reply to it.
-      final owner = ChatMessage(id: 'o1', role: 'user', content: 'Also check flights to Nairobi next week');
-      final side = ChatMessage(id: 's1', role: 'assistant', content: 'Sure, I will look at flights too.');
-      final silent = ChatMessage(id: 'w3', role: 'assistant', content: '[no reply]');
-      list = [ChatMessage(id: 'old', role: 'assistant', content: 'Morning brief sent.'), mark, call, result, owner, side, silent];
-      wakeIds = {'w1', 'w2', 'w3'};
-      s.listsForTest[bot.convId] = list;
-    });
-    tearDown(() async {
-      Bots.I.bots.remove(bot);
-      if (await tmp.exists()) await tmp.delete(recursive: true);
-    });
-
-    test('bot wake silent keeps owner rows typed during the wake', () async {
-      s.wakeRowsForTest[bot.convId] = wakeIds;
-      await s.botOutcomeForTest(bot, '[no reply]', 'work');
-      final ids = [for (final m in list) m.id];
-      expect(ids, containsAll(['old', 'o1', 's1']), reason: 'the owner\'s message and the reply to it were deleted: $ids');
-      expect(ids.where((id) => id.startsWith('w')), isEmpty, reason: 'the silent wake\'s own rows stay behind: $ids');
-    });
-
-    test('without the wake\'s row list, an owner message after the mark keeps everything but the mark', () async {
-      await s.botOutcomeForTest(bot, '[no reply]', 'work');
-      final ids = [for (final m in list) m.id];
-      expect(ids, containsAll(['old', 'o1', 's1']));
-      expect(ids, isNot(contains('w0')));
-    });
-
-    test('a quiet wake nobody interrupted still leaves no trace', () async {
-      list.removeWhere((m) => m.id == 'o1' || m.id == 's1');
-      s.wakeRowsForTest[bot.convId] = wakeIds;
-      await s.botOutcomeForTest(bot, '[no reply]', 'work');
-      expect([for (final m in list) m.id], ['old']);
-    });
-
-    test('a real reply with a stray silence tag is kept', () async {
-      list
-        ..removeWhere((m) => m.id == 'o1' || m.id == 's1')
-        ..last.content = 'Flights to Nairobi dropped to \$210 for Tuesday.\n@silent';
-      s.wakeRowsForTest[bot.convId] = wakeIds;
-      await s.botOutcomeForTest(bot, list.last.content, 'work');
-      final kept = list.where((m) => m.role == 'assistant' && m.content.contains('Nairobi'));
-      expect(kept, isNotEmpty, reason: 'a reply with real words was deleted as silence: ${[for (final m in list) m.content]}');
     });
   });
 

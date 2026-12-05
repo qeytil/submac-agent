@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'screens/bots_screen.dart';
 import 'app_state.dart';
 import 'services/byok.dart';
 import 'services/live_keys.dart';
@@ -14,14 +13,12 @@ import 'services/media_providers.dart';
 import 'services/notif_center.dart';
 import 'services/forged_tools.dart';
 import 'services/billing/billing_service.dart';
-import 'services/bot_sync.dart';
 import 'services/browser/skill_sync.dart';
 import 'services/first_launch.dart';
 import 'services/full_access.dart';
 import 'services/intro_sound.dart';
 import 'services/cloud.dart';
 import 'services/pending_turns.dart';
-import 'services/hire_links.dart';
 import 'services/inbox.dart';
 import 'services/events.dart';
 import 'services/rewards.dart';
@@ -82,7 +79,6 @@ Future<void> main() async {
     debugPrint('Supabase init failed: $e');
   }
   // "Hire in Telesia" links from telesia.site/b/<code> (kept until the signed-in home screen takes them).
-  HireLinks.I.listen();
   // The app is English only (owner 2026-11-08): clear any language an older version saved.
   await AppLang.I.load();
   await FullAccess.I.load();
@@ -117,7 +113,6 @@ Future<void> main() async {
   }
   // "Always on" (owner 2026-11-08): keep the steady foreground service and start the local pulse. It is a no-op until
   // there is an account, and a no-op for a whole run when the owner turned it off.
-  unawaited(state.initAlwaysOn().catchError((Object e) => debugPrint('always on: $e')));
   // Push (plan 2.1). Optional: if Firebase fails the app runs as before, just without push.
   unawaited(Push.I.init().catchError((_) {}));
   // Plan 2.4 rewards (invite link, claim a referral once after sign-up) and the "From Telesia" inbox.
@@ -203,7 +198,6 @@ class _AgentAppState extends State<AgentApp> with WidgetsBindingObserver {
         unawaited(state.resumeKilledRuns().catchError((Object e) => debugPrint('resume runs: $e')));
         // An owner message the daily allowance blocked gets its turn now if the allowance is back (owner 2026-11-07).
         unawaited(PendingTurns.I.drain());
-        BotSync.I.resumed();
         SkillSync.I.resumed();
         Inbox.I.refresh();
         Rewards.I.refresh();
@@ -255,7 +249,7 @@ class _AgentAppState extends State<AgentApp> with WidgetsBindingObserver {
           child: BrowserLayer(
             child: SkyBackground(
               dark: dark,
-              child: UpdateLayer(child: IncomingCallLayer(child: child ?? const SizedBox.shrink())),
+              child: UpdateLayer(child: child ?? const SizedBox.shrink()),
             ),
           ),
         );

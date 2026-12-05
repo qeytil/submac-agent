@@ -13,8 +13,6 @@ extension AppStateToolCatalog on AppState {
         ...BizTools.definitions,
         ...HealthTools.definitions,
         ...CodeTools.definitions,
-        ...BotAssign.definitions,
-        ...BotAdmin.definitions,
         ...ModelBridge.definitions,
         // Core loop v3: the agent's own tools (tool_make) and the door to make more.
         ...ForgedTools.definitions,
@@ -80,117 +78,10 @@ extension AppStateToolCatalog on AppState {
       .take(4)
       .any((m) => WhatsAppTools.hint.hasMatch(m.content));
 
-  List<Map<String, dynamic>> _toolsForRaw(String convId) {
-    final b = Bots.I.byConv(convId);
-    if (b == null) return _toolList();
-    final all = BotPowers.filter([if (_officeCtx.containsKey(convId)) ...Offices.definitions, ...Bots.I.definitionsFor(b), ..._toolList()], b.effectiveOff);
-    if (!b.appsScoped) return all;
-    return [
-      for (final t in all)
-        if (_botAppOk(b, '${(t['function'] as Map?)?['name']}', const {})) t,
-    ];
-  }
+  List<Map<String, dynamic>> _toolsForRaw(String convId) => _toolList();
 
-  /// The bot's own MCP entry for this server, or null when it is not one of its apps.
-  BotApp? _botMcp(Bot b, McpServerConfig s) =>
-      b.apps.where((a) => a.kind == 'mcp' && AppState._normUrl(a.ref) == AppState._normUrl(s.url)).firstOrNull;
-
-  bool _botToolOk(Bot b, McpTool t) {
-    if (!b.appsScoped) return true;
-    final a = _botMcp(b, t.server);
-    return a != null && (a.tools.isEmpty || a.tools.contains(t.name));
-  }
-
-  /// Bots set up with their own apps reach only those (each with the owner's own login). Everything that is not an
-  /// app tool (web, files, memory, its desk...) is always allowed here; powers decide those.
-  bool _botAppOk(Bot b, String name, Map<String, dynamic> args) {
-    if (!b.appsScoped) return true;
-    if (name.startsWith('mcp_')) {
-      final t = mcpTools.where((e) => e.fnName == name).firstOrNull;
-      return t != null && _botToolOk(b, t);
-    }
-    if (name == 'apps_list_tools') return b.apps.any((a) => a.kind == 'mcp');
-    if (name == 'apps_run_tool') {
-      if (args.isEmpty) return b.apps.any((a) => a.kind == 'mcp');
-      final t = _findMcpTool('${args['tool'] ?? ''}', '${args['app'] ?? ''}', bot: b);
-      return t != null;
-    }
-    final conns = {for (final a in b.apps) if (a.kind == 'connector') a.ref};
-    if (ConnectorCatalog.emailTools.contains(name)) return conns.any((c) => ConnectorCatalog.byId(c)?.kind == 'email');
-    if (name == 'api_call') {
-      final c = '${args['connector'] ?? ''}'.trim();
-      return c.isEmpty || conns.contains(c);
-    }
-    if (name.startsWith('app_') && !name.startsWith('apps_')) {
-      return conns.any((c) => ConnectorCatalog.toolName(c) == name);
-    }
-    return true;
-  }
-
-  /// The owner's connected apps [b] may use (its powers and app scope allow them), one line each with how to call
-  /// them, for its opencode brief (Bots.connectedAppsOf).
-  List<String> botConnectedApps(Bot b) {
-    bool ok(String tool) => BotPowers.allowed(b.effectiveOff, tool) && _botAppOk(b, tool, const {});
-    final out = <String>[];
-    for (final e in ConnectorCatalog.connected.entries) {
-      final d = ConnectorCatalog.byId(e.key);
-      if (d == null || d.kind != 'api') continue;
-      final tool = ConnectorCatalog.toolName(d.id);
-      if (!ok(tool)) continue;
-      out.add('- ${d.name}: $tool with method and path after its base${d.examples.isEmpty ? '' : ' (e.g. ${d.examples})'}'
-          '${d.id == 'telegram' ? '; bot_telegram also sends to the owner through it' : ''}.');
-    }
-    final mail = ConnectorCatalog.connectedEmails();
-    if (mail.isNotEmpty && ok('email_list')) out.add('- Email (${mail.join(', ')}): email_list, email_search, email_read, email_send.');
-    for (final s in mcpServers.where((s) => s.enabled)) {
-      if (b.appsScoped && _botMcp(b, s) == null) continue;
-      if (!BotPowers.allowed(b.effectiveOff, 'apps_run_tool')) continue;
-      out.add('- ${s.name}: apps_list_tools with app "${s.name}" lists its actions; apps_run_tool runs one.');
-    }
-    return out;
-  }
-
-  /// Is this app connected for the owner (their own key or sign-in)?
-  bool botAppConnected(BotApp a) {
-    if (a.kind == 'connector') return ConnectorCatalog.connected.containsKey(a.ref);
-    return mcpServers.any((s) => s.enabled && AppState._normUrl(s.url) == AppState._normUrl(a.ref));
-  }
-
-  /// How an MCP server the owner has is connected, for a bot's app entry (never the key itself).
-  BotApp botAppFromServer(McpServerConfig s) {
-    final key = s.headers.keys.where((k) => k.isNotEmpty).firstOrNull ?? '';
-    return BotApp(
-      kind: 'mcp',
-      ref: s.url,
-      name: s.name,
-      auth: s.oauth.isNotEmpty ? 'oauth' : (key.isNotEmpty ? 'key' : 'none'),
-      keyHeader: s.oauth.isNotEmpty ? '' : key,
-    );
-  }
-
-  /// One-tap connect of an MCP app a bot came with, using the owner's own key (for key-based servers).
-  Future<String?> connectBotMcpWithKey(BotApp a, String key) async {
-    final k = key.trim();
-    if (k.isEmpty) return 'Add the key first.';
-    final header = a.keyHeader.isEmpty ? 'Authorization' : a.keyHeader;
-    final value = header.toLowerCase() == 'authorization' && !RegExp(r'^(bearer|basic)\s', caseSensitive: false).hasMatch(k) ? 'Bearer $k' : k;
-    final existing = mcpServers.where((s) => AppState._normUrl(s.url) == AppState._normUrl(a.ref)).firstOrNull;
-    final s = existing ?? McpServerConfig(id: _uuid.v4(), name: a.name, url: a.ref);
-    s.headers[header] = value;
-    s.enabled = true;
-    await upsertMcpServer(s);
-    return null;
-  }
-
-  /// One-tap connect of an MCP app a bot came with: sign in (or open straight away when it needs nothing).
-  Future<String?> connectBotMcp(BotApp a) =>
-      connectMcpUrl(a.ref, name: a.name, signIn: a.auth == 'oauth' ? true : (a.auth == 'none' ? false : null));
-
-  /// A model name from a bot package mapped to one of the owner's providers that offers it ('auto' when none does).
-  String resolveModelHint(String hint) => 'auto';
-
-  /// Finds lines matching [query] in facts, the bot's memory and journal, and loaded chats. Local and free.
-  String recall(String query, {String? botId}) {
+  /// Finds lines matching [query] in facts and loaded chats. Local and free.
+  String recall(String query) {
     final words = query.toLowerCase().split(RegExp(r'[^\p{L}\p{N}]+', unicode: true)).where((w) => w.length > 2).toSet();
     if (words.isEmpty) return 'Give a few key words to look for.';
     int score(String t) {
@@ -207,15 +98,6 @@ extension AppStateToolCatalog on AppState {
     for (final f in memory.facts) {
       add('fact', f.fact);
     }
-    final b = botId == null ? null : Bots.I.byId(botId);
-    if (b != null) {
-      for (final m in b.memory) {
-        add('your memory', m);
-      }
-      for (final j in b.journal) {
-        add('journal', j.text);
-      }
-    }
     for (final c in conversations.take(60)) {
       final list = _lists[c.id];
       if (score(c.title) > 0) hits.add((score(c.title), '[chat title] ${c.title}'));
@@ -223,7 +105,7 @@ extension AppStateToolCatalog on AppState {
       final cut = _compactCut(list);
       if (cut != null) add('summary of "${AppState._clip(c.title, 40)}"', cut.$1);
       for (final m in list.reversed.take(200)) {
-        if ((m.role == 'user' || m.role == 'assistant') && !m.content.startsWith(botWakeMark)) {
+        if (m.role == 'user' || m.role == 'assistant') {
           add('chat "${AppState._clip(c.title, 40)}"', m.content);
         }
       }
@@ -244,7 +126,6 @@ extension AppStateToolCatalog on AppState {
         // Task tools first so the 120-tool Live limit never drops them.
         if (agentEnabled) ...AppState.liveTaskTools,
         AppState.recallTool,
-        if (liveCtl.botId != null) ...Bots.I.definitionsFor(Bots.I.byId(liveCtl.botId!)),
         for (final d in _toolList())
           if (!AppState._liveSkip('${(d['function'] as Map)['name']}')) d,
       ];

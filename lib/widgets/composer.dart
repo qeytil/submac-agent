@@ -14,7 +14,6 @@ import 'package:speech_to_text/speech_to_text.dart';
 import '../app_state.dart';
 import '../services/browser_agent.dart';
 import '../services/browser_jobs.dart';
-import '../services/bots.dart';
 import '../services/byok.dart';
 import 'browser_card.dart';
 import '../models.dart';
@@ -588,9 +587,7 @@ class _ComposerState extends State<Composer> {
               // Ask or Autopilot (owner, 2026-11-03): a tiny switch under the field. Autopilot answers approval cards
               // and opencode's permission asks by itself; money and Telesia's own settings still ask.
               // The chat's model (BYOK, owner 2026-11-03) sits beside it, only when the user has models of their own.
-              // These two are the OWNER's chat controls and never follow into a digital person's own chat: a bot has
-              // its own permission and model in its profile, not under this composer (owner 2026-11-10).
-              if (!needsModel && Bots.I.byConv(state.currentId) == null)
+              if (!needsModel)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(top: Space.x2),
                   child: Align(
@@ -880,10 +877,9 @@ class TaskBar extends StatelessWidget {
     final p = Palette.of(context);
     final state = context.watch<AppState>();
     final here = state.runsHere.any((r) => !r.side);
-    // A bot's own chat (or a team's work) is not "another chat": the owner asked that bot for it (bug audit
-    // 2026-11-07: "1 task working in another chat" showed when only a bot was working).
+    // A task working in another chat is shown once.
     final elsewhere = state.runs
-        .where((r) => !r.side && r.convId != state.currentId && !Bots.I.isBotConv(r.convId))
+        .where((r) => !r.side && r.convId != state.currentId)
         .length;
     if (here || elsewhere == 0) return const SizedBox.shrink();
     return Padding(
@@ -1077,8 +1073,7 @@ class _WorkingLineState extends State<WorkingLine> with SingleTickerProviderStat
         final compacting = t != null && live != null && live.convId == t.convId;
         final status = compacting
             ? RunStatus.compacting
-            : WorkingLine.lineFor(t, writing: widget.writing, more: widget.more,
-                person: t == null ? null : Bots.I.byConv(t.convId)?.name);
+            : WorkingLine.lineFor(t, writing: widget.writing, more: widget.more);
         final el = _elapsed ?? '';
         final trail = t?.trail ?? const <RunStep>[];
         final act = widget.activity;

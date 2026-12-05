@@ -8,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import 'bg_runs.dart';
-import 'bots.dart';
 import 'live_session.dart';
 import 'system_bridge.dart';
 import 'wake_word.dart';
@@ -619,10 +618,9 @@ class Scheduler extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// The foreground line while the task runs with Telesia closed: "<Bot name> · <task title>" for a bot's task.
+  /// The foreground line while the task runs with Telesia closed: "Telesia · <task title>".
   static String alarmLabel(ScheduledTask t) {
-    final bot = t.bot.isEmpty ? null : Bots.I.byId(t.bot);
-    return BgRun.line(bot?.name ?? 'Telesia', BgRun.title(t.task));
+    return BgRun.line('Telesia', BgRun.title(t.task));
   }
 
   static Future<void> _disarm(String id) async {
@@ -726,7 +724,9 @@ class Scheduler extends ChangeNotifier {
         ? DateTime.now().add(Duration(minutes: inMinutes))
         : DateTime.tryParse(when.trim().replaceAll(' ', 'T'));
     if (at == null) return 'Error: give in_minutes, or "when" as a date and time like 2026-10-15T07:00.';
-    if (at.isBefore(DateTime.now()) && repeat == 'none') return Bots.pastTimeError(when, DateTime.now());
+    if (at.isBefore(DateTime.now()) && repeat == 'none') {
+      return 'Error: that time is in the past. Give a future time, or use in_minutes.';
+    }
     var first = at;
     if (watch && repeat == 'none') repeat = 'every_3_hours';
     final t = ScheduledTask('s${DateTime.now().millisecondsSinceEpoch}', task.trim(), first, repeat, watch: watch, uid: _uid, bot: bot);

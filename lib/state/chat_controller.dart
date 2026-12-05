@@ -41,16 +41,6 @@ extension AppStateChat on AppState {
       _notify();
       return;
     }
-    // A bot's chat already in memory (the bot service keeps it current, and opening the bot just loaded it): show it
-    // at once, then refresh quietly. Swapping bots in the Bots workspace never flashes an empty chat or "Opening".
-    final warm = _lists[id];
-    if (warm != null && Bots.I.byConv(id) != null) {
-      messages = warm;
-      loadingMessages = false;
-      _notify();
-      unawaited(_refreshWarm(id, warm));
-      return;
-    }
     messages = [];
     loadingMessages = true;
     _notify();
@@ -93,19 +83,6 @@ extension AppStateChat on AppState {
     }
   }
 
-  /// Reloads a bot chat shown from memory. Replaces it only while it is still on screen, nothing runs in it, and the
-  /// saved copy is at least as long (a message still being saved is never dropped).
-  Future<void> _refreshWarm(String id, List<ChatMessage> shown) async {
-    try {
-      final loaded = await repo.listMessages(id);
-      if (currentId != id || _hasRun(id) || !identical(messages, shown) || loaded.length < shown.length) return;
-      if (loaded.length == shown.length && (loaded.isEmpty || loaded.last.id == shown.last.id)) return;
-      messages = loaded;
-      _lists[id] = loaded;
-      _notify();
-    } catch (_) {}
-  }
-
   Future<void> renameConversation(String id, String title) async {
     final c = conversations.firstWhere((e) => e.id == id);
     c.title = title;
@@ -136,8 +113,8 @@ extension AppStateChat on AppState {
     conversations.removeWhere((e) => e.id == id);
     if (currentId == id) newChat();
     _notify();
-    // A bot keeps its chat id, so its next wake may write there again; any other deleted chat stays deleted (CB-18).
-    await repo.deleteConversation(id, keepWritable: Bots.I.isBotConv(id));
+    // A deleted chat stays deleted (CB-18).
+    await repo.deleteConversation(id);
   }
 
   /// CB-18: every run is stopped and waited for first (side replies and bot wakes too), so none of them writes a
@@ -168,8 +145,7 @@ extension AppStateChat on AppState {
     _resumeNotes.clear();
     _lists.clear();
     Composer.drafts.clear();
-    Bots.I.forgetDrafts();
-    await repo.deleteAllConversations(keepWritable: botConvIds);
+    await repo.deleteAllConversations();
   }
 
   /// Deletes the account on the server and everything Telesia kept on this phone. Returns an error, or null when done.
@@ -200,7 +176,6 @@ extension AppStateChat on AppState {
       await repo.store.wipe();
     } catch (_) {}
     // The account is gone on the server: nothing of it stays on this phone.
-    await BotSync.I.leave(send: false);
     SkillSync.I.stop();
     await local.wipeAll();
     try {
@@ -222,8 +197,6 @@ extension AppStateChat on AppState {
     await Push.I.forget();
     // Scheduled tasks belong to the account: stop and unarm them so none runs under the next account.
     await Scheduler.I.useAccount('');
-    // Bots belong to the account, not to this phone: send what is waiting, then take them off it.
-    await BotSync.I.leave();
     // Saved browser flows are the account's too: send what is waiting, then stop (the folder is set aside the
     // moment another account signs in here, so it is never uploaded as theirs).
     await SkillSync.I.flush();
@@ -274,7 +247,6 @@ extension AppStateChat on AppState {
       await repo.insertMessage(convId, userMsg);
     } catch (_) {}
     _bumpConversation(convId);
-    Bots.I.userReplied(convId);
     task.steered.add(userMsg.id);
     task.inbox.add(t);
     BrowserJobs.I.userSaid(convId, t);
@@ -309,7 +281,6 @@ extension AppStateChat on AppState {
   /// ask folds away, and an ask still queued is never shown. They used to stay up for hours, and approving one
   /// did nothing.
   void _dropApprovalsFor(String convId) {
-    unawaited(Offices.I.expireFor(convId));
     confirmQueue.stopped(convId);
   }
 
@@ -416,8 +387,7 @@ extension AppStateChat on AppState {
     // before any message that waited on the claim runs again.
     claim?.open(convId);
     _bumpConversation(convId);
-    Bots.I.userReplied(convId);
-    if (isFirst && !Bots.I.isBotConv(convId)) unawaited(_generateTitle(convId, text));
+    if (isFirst) unawaited(_generateTitle(convId, text));
     if (claim == null) {
       task = runs.where((r) => r.convId == convId && !r.side).firstOrNull;
       // The task this message waited on has not built its first step yet: the message is already in the chat it

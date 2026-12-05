@@ -21,7 +21,6 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../services/media_store.dart';
 import '../services/choices.dart';
 import '../models.dart' show ChatMessage;
-import '../services/bots.dart' show botWakeMark;
 import '../services/tools.dart';
 import '../services/system_bridge.dart';
 import 'audio_card.dart';
@@ -786,7 +785,7 @@ class ChoicesCard extends StatelessWidget {
   static (bool, String?) _from(List<ChatMessage> messages, int i, List<String> choices, bool busy) {
     for (var k = i + 1; k < messages.length; k++) {
       final u = messages[k];
-      if (u.role != 'user' || u.content.startsWith(botWakeMark)) continue;
+      if (u.role != 'user') continue;
       return (false, Choices.pickedIn(u.content, choices) ?? u.content.trim());
     }
     return (!busy, null);

@@ -10,17 +10,14 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
 import '../models.dart';
-import '../services/bots.dart';
 import '../services/error_copy.dart';
 import '../services/house_rules.dart';
 import '../services/reply_text.dart';
-import '../services/rewards.dart';
 import '../services/media_store.dart';
 import '../services/tools.dart';
 import '../screens/preview_screen.dart' show canPreview, openPreview;
 import '../services/ai_models.dart';
 import '../screens/settings_screen.dart';
-import '../screens/bot_activity_screen.dart';
 import '../theme.dart';
 import 'composer.dart' show turnHeadPad, turnHeadHeight;
 import 'logo.dart';
@@ -48,8 +45,7 @@ final selectedReply = ValueNotifier<String?>(null);
 /// Starts a reply to [m] in the open chat: the quote waits above the composer (owner 2026-10-24).
 void startReply(BuildContext context, ChatMessage m) {
   final state = context.read<AppState>();
-  final bot = Bots.I.byConv(state.currentId);
-  final author = m.role == 'user' ? 'You' : (bot?.name ?? 'Telesia');
+  final author = m.role == 'user' ? 'You' : 'Telesia';
   final body = ReplyCodec.bodyOf(m.content);
   if (body.trim().isEmpty) return;
   selectedReply.value = null;
@@ -500,7 +496,7 @@ class AssistantMessageView extends StatelessWidget {
       }),
       MessageAction(ReadAloud.isReading(message.id) ? 'Stop reading' : 'Read aloud', ReadAloud.isReading(message.id) ? 'speaker_stop' : 'speaker',
           () => ReadAloud.toggle(message.id, plain)),
-      MessageAction('Share', 'share', () => SharePlus.instance.share(ShareParams(text: withMadeBy(plain, Bots.I.byConv(state.currentId))))),
+      MessageAction('Share', 'share', () => SharePlus.instance.share(ShareParams(text: plain))),
       if (isLast) MessageAction('Try again', 'refresh', () {
         done();
         state.regenerate();
@@ -511,7 +507,6 @@ class AssistantMessageView extends StatelessWidget {
   /// The long-press sheet: every action, then the steps the task took, then replies to tap.
   void _sheet(BuildContext context, String text) {
     final state = context.read<AppState>();
-    final bot = Bots.I.byConv(state.currentId);
     final steps = workSteps.isNotEmpty
         ? workSteps
         : [
@@ -524,14 +519,9 @@ class AssistantMessageView extends StatelessWidget {
       actions: [
         ..._actionList(context, text),
         MessageAction('Select text', 'select', () => showSelectableText(context, _plain(message.content))),
-        // Plan 5.2: a bot's steps hide behind one question.
-        if (bot != null)
-          MessageAction('How did you do it?', 'steps', () {
-            Navigator.push(context, MaterialPageRoute(builder: (_) => BotActivityScreen(bot: bot, find: _plain(message.content))));
-          }),
       ],
       extra: [
-        if (steps.isNotEmpty && bot == null) _StepsSection(steps: steps, worked: worked),
+        if (steps.isNotEmpty) _StepsSection(steps: steps, worked: worked),
         if (followUps.isNotEmpty) _RepliesSection(options: followUps, onPick: (t) => state.send(t, const [])),
       ],
     );
@@ -578,19 +568,6 @@ class AssistantMessageView extends StatelessWidget {
     return s;
   }
 
-}
-
-/// Plan 2.4: a result shared out of the app from a bot's chat carries a small footer naming the bot, with its public
-/// page (published or shared bots) or the sharer's invite link, so a new person who taps it counts for the sharer.
-String withMadeBy(String text, Bot? bot) {
-  if (bot == null || text.trim().isEmpty) return text;
-  final code = Rewards.I.myCode;
-  final link = bot.storeId.isNotEmpty
-      ? Rewards.I.botLink(bot.storeId)
-      : code != null
-          ? Rewards.linkFor(code)
-          : 'https://telesia.site';
-  return '${text.trimRight()}\n\n— Made by ${bot.name} on Telesia · $link';
 }
 
 /// A message from the Telesia team (sent from the dashboard "in chat"). Also listed in "From Telesia".

@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:agent/services/bots.dart';
 import 'package:agent/services/code_git.dart';
 import 'package:agent/services/code_runner.dart';
 import 'package:agent/services/code_tools.dart';
@@ -213,12 +212,5 @@ void main() {
       expect(CodeTools.definitions.length, CodeTools.names.length);
     });
 
-    test('the coder bot is built in', () {
-      final c = BotTemplates.all.firstWhere((b) => b.id == 'coder');
-      expect(c.name, 'Barnaamije');
-      expect(BotTemplates.isCoder(c), isTrue);
-      expect(c.heartbeatHours, 0);
-      expect(c.instructions, contains('code_run'));
-    });
   });
 }

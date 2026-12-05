@@ -4,10 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:agent/app_state.dart';
 import 'package:agent/services/apk_build.dart';
-import 'package:agent/services/bots.dart';
 import 'package:agent/services/code_git.dart';
 import 'package:agent/services/house_rules.dart';
-import 'package:agent/services/offices.dart';
 import 'package:agent/services/skill_library.dart';
 import 'package:agent/services/tool_scope.dart';
 
@@ -70,41 +68,18 @@ List<String> denials(String text) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final app = AppState();
-  final bot = Bot(id: 'apk1', name: 'Nova', role: 'Researcher', persona: 'Curious.');
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
     await app.local.init();
-    Bots.I.bots.add(bot);
   });
-  tearDownAll(() => Bots.I.bots.removeWhere((b) => b.id == 'apk1'));
 
-  group('the fact is in every prompt (agent and bots)', () {
+  group('the fact is in every prompt', () {
     test('house rules carry it, and the red-team markers check it', () {
       expect(HouseRules.core, contains(ApkBuild.rule));
       expect(HouseRules.markers, contains(ApkBuild.marker));
       expect(HouseRules.teamLine, contains(ApkBuild.teamRule));
       expect(HouseRules.vendorWords.hasMatch(ApkBuild.rule), isFalse);
     });
-
-
-
-    test('bots: stable and quick prompts, the Coder and teams', () {
-      expect(Bots.I.stablePromptOf(bot), contains(ApkBuild.marker));
-      expect(Bots.I.quickPromptOf(bot), contains(ApkBuild.marker));
-      final coder = BotTemplates.coder;
-      expect(Bots.I.stablePromptOf(coder), contains(ApkBuild.marker));
-      expect(coder.instructions, contains('never say it needs Android Studio'));
-      final o = Office(id: 'apko', name: 'Dev', goal: 'Ship', members: ['apk1'], chiefId: 'apk1');
-      expect(Offices.I.teamStablePromptOf(o, bot), contains(ApkBuild.teamRule));
-    });
-
-    test('the Coder knowledge pack says it too', () {
-      final pack = File('assets/bots/coder.json').readAsStringSync();
-      expect(pack, contains('Android Studio is only an editor'));
-      expect(pack, contains('build-android-apk'));
-      expect(denials(pack), isEmpty);
-    });
-
   });
 
   group('eval: English and Somali APK requests', () {

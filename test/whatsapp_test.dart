@@ -1,8 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:agent/services/bot_powers.dart';
-import 'package:agent/services/bots.dart';
 import 'package:agent/services/repo.dart';
 import 'package:agent/services/whatsapp.dart';
 
@@ -126,21 +124,6 @@ void main() {
     });
   });
 
-  test('WhatsApp is a phone plugin a bot can lose', () {
-    expect(BotPowers.groupOf('whatsapp'), 'phone');
-    expect(BotPowers.allowed({}, 'whatsapp'), isTrue);
-    expect(BotPowers.allowed({'phone'}, 'whatsapp'), isFalse);
-    expect(BotPowers.allowed({'whatsapp'}, 'whatsapp'), isFalse);
-    expect(BotPowers.allowed({'whatsapp'}, 'web_search'), isTrue);
-    expect(BotPowers.note({'whatsapp'}), contains('WhatsApp'));
-  });
-
-  test('a WhatsApp watch keeps its chat', () {
-    final w = BotWatch('w1', 'WhatsApp', 'price', 'Draft a reply', chat: 'Hodan');
-    final back = BotWatch.fromJson(w.toJson());
-    expect(back.chat, 'Hodan');
-    expect(BotWatch.fromJson({'id': 'w2', 'app': 'Gmail', 'kw': '', 'do': 'x'}).chat, '');
-  });
 
   test('the backup never keeps WhatsApp content', () {
     final tool = Repo.forBackup({'id': '1', 'role': 'tool', 'name': 'whatsapp', 'content': 'Hodan: How much is delivery?'}, 'c');

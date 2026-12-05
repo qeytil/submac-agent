@@ -1,13 +1,6 @@
 {
   "_note": "Ceiling, not a target. Lower counts as literals are replaced with AppText / Radii / Palette. Never raise.",
   "brandSerif": {
-    "lib/screens/bot_job_screen.dart": {
-      "24": 1,
-      "30": 1
-    },
-    "lib/screens/bot_store_screen.dart": {
-      "28": 1
-    },
     "lib/screens/connectors_screen.dart": {
       "24": 1,
       "26": 1
@@ -15,10 +8,6 @@
     "lib/screens/files_screen.dart": {
       "24": 1,
       "28": 1
-    },
-    "lib/screens/hire_screen.dart": {
-      "26": 1,
-      "30": 1
     },
     "lib/screens/home_screen.dart": {
       "28": 1
@@ -33,10 +22,6 @@
     },
     "lib/screens/memory_screen.dart": {
       "28": 1
-    },
-    "lib/screens/offices_screen.dart": {
-      "24": 1,
-      "26": 2
     },
     "lib/screens/projects_screen.dart": {
       "24": 1,
@@ -137,22 +122,6 @@
   },
   "fontSizes": {},
   "icons": {
-    "lib/screens/bots_screen.dart": {
-      "Icons.campaign_outlined": 1,
-      "Icons.code_rounded": 1,
-      "Icons.edit_outlined": 1,
-      "Icons.favorite_border_rounded": 1,
-      "Icons.fitness_center_rounded": 1,
-      "Icons.gavel_outlined": 1,
-      "Icons.health_and_safety_outlined": 1,
-      "Icons.payments_outlined": 1,
-      "Icons.person_outline_rounded": 1,
-      "Icons.school_outlined": 1,
-      "Icons.storefront_outlined": 1,
-      "Icons.travel_explore_rounded": 1,
-      "Icons.trending_up_rounded": 1,
-      "Icons.work_outline_rounded": 1
-    },
     "lib/widgets/composer.dart": {
       "Icons.check_circle_rounded": 1,
       "Icons.check_rounded": 1,
@@ -162,34 +131,14 @@
     }
   },
   "radii": {
-    "lib/screens/bot_activity_screen.dart": {
-      "3": 1
-    },
-    "lib/screens/bot_job_screen.dart": {
-      "10": 1
-    },
-    "lib/screens/bot_store_screen.dart": {
-      "14": 1,
-      "16": 3
-    },
     "lib/screens/files_screen.dart": {
       "4": 1
-    },
-    "lib/screens/hire_screen.dart": {
-      "18": 2,
-      "2": 1
     },
     "lib/screens/home_screen.dart": {
       "6": 1
     },
     "lib/screens/library_screen.dart": {
       "8": 1
-    },
-    "lib/screens/offices_screen.dart": {
-      "12": 1,
-      "14": 1,
-      "18": 1,
-      "24": 2
     },
     "lib/screens/preview_screen.dart": {
       "6": 1,
@@ -271,11 +220,6 @@
       "16": 1,
       "18": 1
     },
-    "lib/widgets/team_parts.dart": {
-      "10": 1,
-      "16": 3,
-      "18": 1
-    },
     "lib/widgets/update_window.dart": {
       "14": 1,
       "22": 1,
@@ -288,9 +232,6 @@
       ".accent": 2
     },
     "lib/screens/billing/payment_screen.dart": {
-      ".accent": 1
-    },
-    "lib/screens/bot_job_screen.dart": {
       ".accent": 1
     },
     "lib/screens/connectors_screen.dart": {

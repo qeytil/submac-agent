@@ -7,19 +7,15 @@ import android.content.Intent
 /** After a restart or an update, turns "Hello Telesia" back on if the user had it on. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        // Alarms are wiped by a restart: if bots or offices are working, start Telesia quietly so it sets them again.
+        // Alarms are wiped by a restart: if scheduled tasks are set, start Telesia quietly so it sets them again.
         try {
             val fp = ctx.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-            val bots = fp.getString("flutter.bots_v1", "") ?: ""
-            val offices = fp.getString("flutter.offices_v1", "") ?: ""
             val tasks = fp.getString("flutter.scheduled", "") ?: ""
-            // Missions switched on (Missions.prefOn, 2026-11-07): ids of bots' and teams' missions that wake themselves.
-            val missions = fp.getString("flutter.missions_on_v1", "") ?: ""
-            if (bots.contains("\"active\":true") || (offices.length > 4) || tasks.length > 4 || missions.isNotEmpty()) {
+            if (tasks.length > 4) {
                 // Not started from here: a receiver's process is frozen seconds after it returns (and Android 15 lets
                 // no dataSync service start from a boot broadcast), so Dart never finished setting the alarms. An
                 // exact alarm a few seconds from now starts Telesia with its foreground service instead (2026-11-05).
-                Alarms.set(ctx, "rearm", System.currentTimeMillis() + 5000L, "Getting your bots ready")
+                Alarms.set(ctx, "rearm", System.currentTimeMillis() + 5000L, "Getting your scheduled tasks ready")
             }
         } catch (_: Throwable) {}
         if (!WakeService.enabled(ctx)) return
