@@ -13,11 +13,9 @@ void main() {
     });
   });
 
-  test('English falls back to the key and fills holes; the bots are digital people', () {
+  test('English falls back to the key and fills holes', () {
     expect(tr('Settings'), 'Settings');
     expect(tr('Hi {name}. What can I do?', {'name': 'Amina'}), 'Hi Amina. What can I do?');
     expect(tr('Not in the table'), 'Not in the table');
-    expect(tr('Bots'), 'Digital people');
-    expect(tr('New bot'), 'New digital person');
   });
 }

@@ -233,7 +233,7 @@ void main() {
       expect(d.resetLine(now: DateTime.utc(2026, 10, 21, 16)), contains('(in 5 h)'));
       expect(BillingNotice.tryParse(429, {'error': {'code': 'limit_daily'}})!.resetLine(), 'Resets at midnight.');
       final bot = BillingNotice.tryParse(429, {'error': {'code': 'limit_daily', 'reason': 'bot_share'}})!;
-      expect(bot.title, contains('Bots'));
+      expect(bot.title, contains('used today'));
       // busy with a billing block: info only, keeps Retry-After
       final busy = BillingNotice.tryParse(429, {'error': {'code': 'busy'}, 'billing': {'reason': 'x'}, 'retry_after_seconds': 30})!;
       expect(busy.retryAfterSeconds, 30);

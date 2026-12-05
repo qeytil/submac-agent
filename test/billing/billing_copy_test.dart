@@ -28,7 +28,7 @@ void main() {
     // ternaries inside tr(...) and the PayText tables
     keys.addAll(const [
       'About {n} reply', 'Taken back', 'Payment being confirmed', 'Payment not completed', 'Payment refunded', 'Payment',
-      'Bots have used their share for today.', 'Still being confirmed.', 'Details', 'Payment timed out', "Payment didn't go through",
+      'Still being confirmed.', 'Details', 'Payment timed out', "Payment didn't go through",
       "You're offline", '{n} day', "You're offline. Check your connection and try again.",
       "We haven't received this payment yet. If you just paid, give it a minute.",
     ]);
