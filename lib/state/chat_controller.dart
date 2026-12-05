@@ -608,25 +608,10 @@ extension AppStateChat on AppState {
   }
 
   Future<void> _generateTitle(String convId, String firstText) async {
-    final p0 = activeProvider;
-    if (p0 == null || firstText.trim().isEmpty) return;
-    final ref = telesiaRef;
-    final p = ref.provider;
-    try {
-      await RateLimiter.acquire(p, 300, local, onWait: (_) {}, cancelled: () => false);
-      final t = await LlmClient().complete(source: 'title', maxTokens: 200, provider: p, model: ref.model, messages: [
-        {
-          'role': 'system',
-          'content': 'Write a short title (max 6 words) for a chat that starts with the user message below. '
-              'Reply with the title only, no quotes or punctuation at the end.'
-        },
-        {'role': 'user', 'content': firstText},
-      ]);
-      var title = t.trim().split('\n').first.replaceAll('"', '').trim();
-      if (title.isEmpty) return;
-      if (title.length > 60) title = title.substring(0, 60);
-      await renameConversation(convId, title);
-    } catch (_) {}
+    // No model call for a title: use the opening words themselves, so it works offline and costs nothing.
+    final t = firstText.trim();
+    if (t.isEmpty) return;
+    await renameConversation(convId, _shortTitle(t));
   }
 
 

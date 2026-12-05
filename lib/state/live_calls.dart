@@ -341,53 +341,8 @@ extension AppStateLive on AppState {
     return id;
   }
 
-  /// After a Telesia call (plan 3, step 5): one small fast-model pass turns the transcript into a short recap
-  /// posted in the chat (so chat and the next call know what was said) and saves new facts to memory.
-  /// Bot calls do their own wrap-up in [botCallEnded].
-  Future<void> liveCallEnded(List<LiveTurn> turns, String? convId) async {
-    final real = turns.where((t) => t.text.trim().isNotEmpty).toList();
-    if (convId == null || real.where((t) => t.role == 'user').length < 2) return;
-    final ref = telesiaRef;
-    final sb = StringBuffer();
-    for (final t in real) {
-      final line = '${t.role == 'user' ? 'User' : 'Telesia'}: ${AppState._clip(t.text.trim(), 400)}\n';
-      if (sb.length + line.length > 6000) break;
-      sb.write(line);
-    }
-    final known = memory.facts.map((f) => '- ${f.fact}').toList();
-    final have = known.length > 40 ? known.sublist(known.length - 40) : known;
-    try {
-      final raw = await LlmClient().complete(source: 'live', maxTokens: 400, provider: ref.provider, model: ref.model, messages: [
-        {
-          'role': 'system',
-          'content': 'You read the transcript of a voice call between the user and their assistant Telesia. Reply with JSON only: '
-              '{"recap":"...","facts":["..."]}. recap: at most 3 short lines in the language of the call: what was discussed, '
-              'what was decided or done, and any next step. facts: 0 to 3 lasting facts about the user worth remembering '
-              '(who they are, preferences, people, goals, important dates), each one short sentence in the third person. '
-              'Never include passwords, card numbers, one-off details, or facts already known. Use [] when there are none.',
-        },
-        {'role': 'user', 'content': 'Already known:\n${have.isEmpty ? '(nothing)' : have.join('\n')}\n\nTranscript:\n$sb'},
-      ]);
-      final m = RegExp(r'\{[\s\S]*\}').firstMatch(raw);
-      if (m == null) return;
-      final j = jsonDecode(m.group(0)!);
-      if (j is! Map) return;
-      final recap = '${j['recap'] ?? ''}'.trim();
-      if (recap.isNotEmpty) {
-        final list = _lists[convId];
-        final msg = ChatMessage(id: _uuid.v4(), role: 'assistant', content: 'Call recap\n${AppState._clip(recap, 600)}');
-        list?.add(msg);
-        await repo.insertMessage(convId, msg);
-        _bumpConversation(convId);
-      }
-      final facts = j['facts'];
-      if (memoryEnabled && facts is List) {
-        for (final f in facts.take(3)) {
-          final t = '$f'.trim();
-          if (t.isNotEmpty) await memory.execute('remember', {'fact': t});
-        }
-      }
-      _notify();
-    } catch (_) {}
-  }
+  /// After a call: offline there is no cloud model to write the recap with, so the transcript is left as it is.
+  /// The method stays for the call site (LiveController) and keeps its shape.
+  Future<void> liveCallEnded(List<LiveTurn> turns, String? convId) async {}
+
 }
