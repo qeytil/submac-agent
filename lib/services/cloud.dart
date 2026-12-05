@@ -128,11 +128,11 @@ class BackgroundShare {
   /// Bot and office work should wait for tomorrow.
   bool get pausedNow => paused && !stale;
 
-  /// "Bots: 12% of their share today" for Settings.
+  /// "Background work: 12% of today's share" for Settings.
   String get line {
-    if (pausedNow) return 'Bots: paused until tomorrow to save your daily allowance';
+    if (pausedNow) return 'Background work: paused until tomorrow to save your daily allowance';
     final pct = stale ? 0 : (ratio * 100).round().clamp(0, 100);
-    return 'Bots: $pct% of their share today';
+    return 'Background work: $pct% of today\'s share';
   }
 }
 

@@ -95,7 +95,6 @@ class BillingCopy {
     'Not now': 'Hadda maya',
     'Details': 'Faahfaahin',
     "You've used today's replies.": 'Jawaabaha maanta waad dhammaysay.',
-    'Bots have used their share for today.': 'Bot-yadu qaybtoodii maanta way dhammaysteen.',
     "You've used all your replies.": 'Dhammaan jawaabahaagii waad isticmaashay.',
     'You need a plan for this.': 'Tan waxaad u baahan tahay qorshe.',
     'Telesia is busy. Try again soon.': 'Telesia waa mashquul. Dhawaan isku day.',

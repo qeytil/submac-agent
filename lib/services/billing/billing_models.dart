@@ -466,7 +466,7 @@ class BillingNotice {
   String get title {
     switch (code) {
       case 'limit_daily':
-        return tr(reason == 'bot_share' ? 'Bots have used their share for today.' : "You've used today's replies.");
+        return tr("You've used today's replies.");
       case 'limit_total':
         return tr("You've used all your replies.");
       case 'no_plan':

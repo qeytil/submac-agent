@@ -230,7 +230,7 @@ class _InviteCardState extends State<InviteCard> {
               Text(
                   s == null
                       ? 'Share your link. When a friend joins, you get extra daily allowance.'
-                      : '${s.offer}${s.joined + s.hires > 0 ? ' So far: ${s.joined} joined, ${s.hires} added your bots.' : ''}',
+                      : '${s.offer}${s.joined + s.hires > 0 ? ' So far: ${s.joined} joined, ${s.hires} joined.' : ''}',
                   style: TextStyle(color: p.muted, fontSize: AppText.meta, height: 1.35)),
               if (!widget.compact && s?.inviteCode != null)
                 Padding(

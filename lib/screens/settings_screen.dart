@@ -958,7 +958,7 @@ class ArchivedChatsScreen extends StatelessWidget {
   }
 }
 
-/// Settings > Advanced > Full access (owner, 2026-10-24). Off by default. On: Telesia and your bots act without asking for
+/// Settings > Advanced > Full access (owner, 2026-10-24). Off by default. On: Telesia acts without asking for
 /// approval; payments and purchases still ask every time. Turning it on asks once, with the plain explanation.
 class FullAccessTile extends StatelessWidget {
   const FullAccessTile({super.key});
@@ -973,8 +973,8 @@ class FullAccessTile extends StatelessWidget {
         title: Text(tr('Full access')),
         subtitle: Text(
           tr(FullAccess.I.on
-              ? 'On: Telesia and your bots act without asking. Payments and purchases still ask every time.'
-              : 'Off: Telesia and your bots ask before sending, deleting or changing things for you. Small, safe steps go ahead.'),
+              ? 'On: Telesia acts without asking. Payments and purchases still ask every time.'
+              : 'Off: Telesia asks before sending, deleting or changing things for you. Small, safe steps go ahead.'),
           style: AppText.microStyle.copyWith(color: p.muted),
         ),
         value: FullAccess.I.on,
@@ -983,7 +983,7 @@ class FullAccessTile extends StatelessWidget {
               !await _confirm(
                   context,
                   tr('Turn on Full access?'),
-                  tr('Telesia and your bots will send, post, change and delete things for you without asking first. Payments and purchases still ask every time. You can turn this off anytime.'),
+                  tr('Telesia will send, post, change and delete things for you without asking first. Payments and purchases still ask every time. You can turn this off anytime.'),
                   tr('Turn on'))) {
             return;
           }

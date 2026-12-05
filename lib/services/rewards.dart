@@ -253,7 +253,6 @@ class RewardState {
     if (bonus <= 0) return null;
     final parts = <String>[
       if (activeReferral > 0) '$activeReferral ${activeReferral == 1 ? 'friend who joined' : 'friends who joined'}',
-      if (activeCreator > 0) '$activeCreator ${activeCreator == 1 ? 'hire' : 'hires'} of your bots',
       if (activeGrant > 0) activeGrant == 1 ? 'a gift from Telesia' : '$activeGrant gifts from Telesia',
     ];
     return '+${short(bonus)} today from ${parts.isEmpty ? 'rewards' : _join(parts)}';
