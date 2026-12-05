@@ -40,13 +40,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! git apply --check patch.diff 2>apply.err; then
+          if ! git apply --check --unidiff-zero patch.diff 2>apply.err; then
             { echo "## Patch apply failed"; echo; echo '```'; head -60 apply.err; echo '```'; } > body.md
             gh issue comment 44 --body-file body.md || true
             echo "::error::git apply --check failed"
             exit 1
           fi
-          git apply patch.diff
+          git apply --unidiff-zero patch.diff
           git status --short | head -60
 
       - uses: actions/setup-java@v5
