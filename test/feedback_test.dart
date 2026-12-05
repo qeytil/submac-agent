@@ -8,7 +8,6 @@ import 'package:agent/ui/feedback_words.dart';
 import 'package:agent/ui/i18n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException, StorageException;
 
 // A real 1x1 PNG, so Image.memory can decode the thumbnails.
 final _png = Uint8List.fromList(const [
@@ -180,13 +179,12 @@ void main() {
       expect(c(const SocketException('x')), FeedbackProblem.offline);
       expect(c(TimeoutException('x')), FeedbackProblem.offline);
       expect(c(Exception('ClientException with SocketException: Failed host lookup')), FeedbackProblem.offline);
-      expect(c(StorageException('The object exceeded the maximum allowed size', statusCode: '413')), FeedbackProblem.tooBig);
-      expect(c(StorageException('mime type text/plain is not supported', statusCode: '415')), FeedbackProblem.badType);
-      expect(c(StorageException('new row violates row-level security policy', statusCode: '403')), FeedbackProblem.tooMany);
-      expect(c(const PostgrestException(message: 'new row violates row-level security policy for table "feedback"', code: '42501')),
-          FeedbackProblem.tooMany);
-      expect(c(const PostgrestException(message: 'JWT expired', code: 'PGRST303')), FeedbackProblem.signedOut);
-      expect(c(const PostgrestException(message: 'boom', code: '500')), FeedbackProblem.server);
+      expect(c(Exception('The object exceeded the maximum allowed size')), FeedbackProblem.tooBig);
+      expect(c(Exception('mime type text/plain is not supported')), FeedbackProblem.badType);
+      expect(c(Exception('new row violates row-level security policy')), FeedbackProblem.tooMany);
+      expect(c(Exception('new row violates row-level security policy for table "feedback" (42501)')), FeedbackProblem.tooMany);
+      expect(c(Exception('JWT expired (PGRST303)')), FeedbackProblem.signedOut);
+      expect(c(Exception('boom (500)')), FeedbackProblem.server);
       expect(c(StateError('?')), FeedbackProblem.server);
     });
   });
@@ -368,7 +366,7 @@ void main() {
 
     testWidgets('a server refusal for too many sends shows the daily-limit words and no retry', (t) async {
       final b = FakeBackend()
-        ..failInsert = const PostgrestException(message: 'new row violates row-level security policy for table "feedback"', code: '42501');
+        ..failInsert = Exception('new row violates row-level security policy for table "feedback" (42501)');
       await t.pumpWidget(app(FeedbackScreen(sender: sender(b), store: MemStore(), picker: FakePicker())));
       await t.pump();
       await t.enterText(find.byKey(const ValueKey('feedback-text')), 'hello');

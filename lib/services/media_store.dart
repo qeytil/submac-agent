@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models.dart';
 import 'tools.dart';
@@ -39,23 +38,14 @@ class MediaStore {
   Future<void> Function(String key, File file, String mime) upload = _upload;
   Future<String> Function() cacheDir = _cacheDir;
 
-  static String? _signedInUser() {
-    try {
-      return Supabase.instance.client.auth.currentUser?.id;
-    } catch (_) {
-      return null;
-    }
-  }
+  /// No account: files are only ever local, so the default user seam is empty (tests may override it).
+  static String? _signedInUser() => null;
 
-  static Future<Uint8List> _download(String key) => Supabase.instance.client.storage.from(bucket).download(key);
+  /// The default download reads a local file (attachments saved by the chat store); tests may override it.
+  static Future<Uint8List> _download(String key) => File(key).readAsBytes();
 
-  static Future<void> _upload(String key, File f, String mime) async {
-    await Supabase.instance.client.storage.from(bucket).upload(
-          key,
-          f,
-          fileOptions: FileOptions(contentType: mime, upsert: true),
-        );
-  }
+  /// There is nowhere to upload; tests may override this seam.
+  static Future<void> _upload(String key, File f, String mime) async {}
 
   static Future<String> _cacheDir() async {
     final ws = await AgentTools.workspaceDir();
@@ -316,7 +306,7 @@ class MediaStore {
     return f;
   }
 
-  static Future<Uint8List> _attachmentDownload(String path) => Supabase.instance.client.storage.from(bucket).download(path);
+  static Future<Uint8List> _attachmentDownload(String path) => File(path).readAsBytes();
 
   /// For tests.
   void resetForTest() {

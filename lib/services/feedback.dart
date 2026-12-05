@@ -6,7 +6,6 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' show ClientException;
 import 'package:path_provider/path_provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../config.dart';
@@ -140,30 +139,41 @@ abstract class FeedbackBackend {
   Future<void> remove(List<String> paths);
 }
 
-class SupabaseFeedbackBackend implements FeedbackBackend {
-  SupabaseClient get _c => Supabase.instance.client;
-  static const _timeout = Duration(seconds: 60);
+/// The offline backend: feedback and its screenshots are kept in the app's private folder, never uploaded.
+class LocalFeedbackBackend implements FeedbackBackend {
+  Future<Directory> _dir() async {
+    final base = await getApplicationSupportDirectory();
+    final d = Directory('${base.path}/feedback_outbox');
+    await d.create(recursive: true);
+    return d;
+  }
+
+  String _file(Directory d, String path) =>
+      '${d.path}/${path.split('/').where((s) => s.isNotEmpty).map((s) => s.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')).join('_')}';
 
   @override
-  String? get userId {
-    try {
-      return _c.auth.currentUser?.id;
-    } catch (_) {
-      return null;
-    }
+  String? get userId => 'local';
+
+  @override
+  Future<void> upload(String path, Uint8List bytes, String mime) async =>
+      File(_file(await _dir(), path)).writeAsBytes(bytes, flush: true);
+
+  @override
+  Future<void> insert(Map<String, dynamic> row) async {
+    final d = await _dir();
+    final f = File('${d.path}/feedback-${DateTime.now().millisecondsSinceEpoch}.json');
+    await f.writeAsString(jsonEncode(row), flush: true);
   }
 
   @override
-  Future<void> upload(String path, Uint8List bytes, String mime) => _c.storage
-      .from(FeedbackLimits.bucket)
-      .uploadBinary(path, bytes, fileOptions: FileOptions(contentType: mime, upsert: false))
-      .timeout(_timeout);
-
-  @override
-  Future<void> insert(Map<String, dynamic> row) => _c.from('feedback').insert(row).timeout(const Duration(seconds: 30));
-
-  @override
-  Future<void> remove(List<String> paths) => _c.storage.from(FeedbackLimits.bucket).remove(paths).timeout(const Duration(seconds: 30));
+  Future<void> remove(List<String> paths) async {
+    final d = await _dir();
+    for (final p in paths) {
+      try {
+        await File(_file(d, p)).delete();
+      } catch (_) {}
+    }
+  }
 }
 
 /// Progress of one send: [done] of [total] steps (each screenshot, then the row).
@@ -182,7 +192,7 @@ class FeedbackSender {
   final Future<FeedbackDevice> Function() device;
   final String Function() newId;
   FeedbackSender({FeedbackBackend? backend, Future<FeedbackDevice> Function()? device, String Function()? newId})
-      : backend = backend ?? SupabaseFeedbackBackend(),
+      : backend = backend ?? LocalFeedbackBackend(),
         device = device ?? FeedbackDevice.read,
         newId = newId ?? (() => const Uuid().v4());
 
@@ -262,23 +272,14 @@ class FeedbackSender {
         low.contains('connection closed') || low.contains('socketexception') || low.contains('connection reset')) {
       return FeedbackException(FeedbackProblem.offline, s);
     }
-    if (e is StorageException) {
-      final code = e.statusCode ?? '';
-      if (code == '413' || low.contains('exceeded the maximum allowed size') || low.contains('too large')) {
-        return FeedbackException(FeedbackProblem.tooBig, s);
-      }
-      if (code == '415' || low.contains('mime type')) return FeedbackException(FeedbackProblem.badType, s);
-      if (code == '401' || low.contains('jwt')) return FeedbackException(FeedbackProblem.signedOut, s);
-      if (low.contains('row-level security') || code == '403') return FeedbackException(FeedbackProblem.tooMany, s);
-      return FeedbackException(FeedbackProblem.server, s);
+    if (low.contains('exceeded the maximum allowed size') || low.contains('too large')) {
+      return FeedbackException(FeedbackProblem.tooBig, s);
     }
-    if (e is PostgrestException) {
-      if (e.code == 'PGRST301' || e.code == 'PGRST303' || low.contains('jwt')) return FeedbackException(FeedbackProblem.signedOut, s);
-      // The insert policy refuses more than 20 a day (and anything not the sender's own).
-      if (e.code == '42501' || low.contains('row-level security')) return FeedbackException(FeedbackProblem.tooMany, s);
-      return FeedbackException(FeedbackProblem.server, s);
+    if (low.contains('mime type')) return FeedbackException(FeedbackProblem.badType, s);
+    if (low.contains('jwt') || low.contains('pgrst301') || low.contains('pgrst303')) {
+      return FeedbackException(FeedbackProblem.signedOut, s);
     }
-    if (e is AuthException) return FeedbackException(FeedbackProblem.signedOut, s);
+    if (low.contains('row-level security') || low.contains('42501')) return FeedbackException(FeedbackProblem.tooMany, s);
     return FeedbackException(FeedbackProblem.server, s);
   }
 }
