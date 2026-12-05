@@ -3,9 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
 import 'update_logic.dart';
@@ -119,29 +117,11 @@ class Updater extends ChangeNotifier {
     checkFailed = false;
     if (manual) notifyListeners();
     try {
-      // No backend (an open-source build): the update manifest is a small public JSON on R2. With a backend, the
-      // server's latest_release RPC answers instead.
-      dynamic r;
-      if (!AppConfig.hasBackend) {
-        final res = await http
-            .get(Uri.parse('${AppConfig.publicBase}/latest.json?t=${DateTime.now().millisecondsSinceEpoch}'))
-            .timeout(const Duration(seconds: 15));
-        if (res.statusCode == 200) r = jsonDecode(utf8.decode(res.bodyBytes));
-      } else {
-        r = await Supabase.instance.client.rpc('latest_release', params: {'p_current_code': currentCode ?? 0}).timeout(const Duration(seconds: 15));
-      }
-      final rel = Release.fromRpc(r);
+      // This offline build never asks Telesia's release server. Settings still shows the installed version and the
+      // in-app newer-build window stays asleep unless a release was saved by an older version.
+      release = null;
       lastCheck = DateTime.now();
-      _fetchedAt = DateTime.now().toUtc();
-      final serverNow = r is Map ? DateTime.tryParse('${r['server_now']}')?.toUtc() : null;
-      final cleanup = machine.onRelease(rel, currentCode);
-      if (cleanup) await _clearFiles();
-      if (rel == null) {
-        release = null;
-      } else {
-        release = Release.fromRpc({...rel.toJson(), 'server_now': (serverNow ?? rel.serverNow)?.toIso8601String()});
-      }
-      _lastForced = forced;
+      machine.onRelease(null, currentCode);
       await _save();
       await _syncNative();
     } catch (e) {

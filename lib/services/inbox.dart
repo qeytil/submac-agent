@@ -1,9 +1,7 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// One item in "From Telesia": a message from the Telesia team, a reward grant, or an earned-reward notice.
 class InboxItem {
@@ -56,9 +54,8 @@ class InboxItem {
       };
 }
 
-/// "From Telesia": everything the Telesia team sends this account (Supabase `user_inbox`, read-only for the user;
-/// read/unread through `inbox_mark`). Cached on the phone so it opens offline. Messages sent "in chat" are also
-/// posted into the Telesia team chat by [onChatItems] (set by AppState), and edits/deletes made by the team follow.
+/// "From Telesia": this offline build has no team account, so there is nothing new to fetch. The phone keeps any
+/// items it already has and marking them read stays local. The class keeps its shape so the screens compile.
 class Inbox extends ChangeNotifier {
   Inbox._();
   static final I = Inbox._();
@@ -69,24 +66,12 @@ class Inbox extends ChangeNotifier {
   final unread = ValueNotifier<int>(0);
   bool loading = false;
   DateTime? fetched;
-  // Lives as long as the app (a singleton following sign-in), so it is never cancelled.
-  // ignore: cancel_subscriptions
-  StreamSubscription<AuthState>? _auth;
-  Timer? _timer;
 
   /// Visible items, newest first.
   List<InboxItem> get items => [for (final i in _all) if (!i.deleted) i];
 
   /// AppState mirrors in-chat items into the Telesia team chat (all items, including deleted ones, so it can remove them).
   Future<void> Function(List<InboxItem> all)? onChatItems;
-
-  SupabaseClient? get _c {
-    try {
-      return Supabase.instance.client;
-    } catch (_) {
-      return null;
-    }
-  }
 
   Future<void> init() async {
     try {
@@ -99,16 +84,6 @@ class Inbox extends ChangeNotifier {
         _count();
       }
     } catch (_) {}
-    final c = _c;
-    if (c == null) return;
-    _auth ??= c.auth.onAuthStateChange.listen((s) {
-      if (s.session != null && (s.event == AuthChangeEvent.signedIn || s.event == AuthChangeEvent.initialSession)) {
-        unawaited(refresh());
-      }
-      if (s.event == AuthChangeEvent.signedOut) unawaited(clear());
-    }, onError: (_) {});
-    // While the app is open, look for new items now and then (pushes also trigger a refresh when tapped).
-    _timer ??= Timer.periodic(const Duration(minutes: 10), (_) => unawaited(refresh()));
   }
 
   void _count() {
@@ -131,38 +106,16 @@ class Inbox extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Pulls the newest 200 items. Never throws.
+  /// Nothing to pull: the account version of this app had a server inbox.
   Future<void> refresh() async {
-    final c = _c;
-    if (c == null || c.auth.currentUser == null || loading) return;
-    loading = true;
+    if (loading) return;
+    fetched ??= DateTime.now();
     notifyListeners();
-    try {
-      final rows = await c
-          .from('user_inbox')
-          .select('id,kind,title,body,in_chat,read_at,deleted,created_at,updated_at')
-          .order('created_at', ascending: false)
-          .limit(200)
-          .timeout(const Duration(seconds: 20));
-      _all
-        ..clear()
-        ..addAll([for (final r in rows) InboxItem.fromJson(Map<String, dynamic>.from(r))]);
-      fetched = DateTime.now();
-      _count();
-      await _save();
-      final cb = onChatItems;
-      if (cb != null) unawaited(cb(List.of(_all)));
-    } catch (e) {
-      debugPrint('inbox: $e');
-    } finally {
-      loading = false;
-      notifyListeners();
-    }
   }
 
   InboxItem? byId(String id) => _all.where((i) => i.id == id).firstOrNull;
 
-  /// Marks items read (or unread) here and on the server.
+  /// Marks items read (or unread) on this phone.
   Future<void> mark(List<String> ids, {bool read = true}) async {
     if (ids.isEmpty) return;
     for (final i in _all) {
@@ -170,12 +123,7 @@ class Inbox extends ChangeNotifier {
     }
     _count();
     notifyListeners();
-    unawaited(_save());
-    try {
-      await _c?.rpc('inbox_mark', params: {'p_ids': ids, 'p_read': read}).timeout(const Duration(seconds: 15));
-    } catch (e) {
-      debugPrint('inbox mark: $e');
-    }
+    await _save();
   }
 
   Future<void> markAllRead() => mark([for (final i in items) if (i.unread) i.id]);

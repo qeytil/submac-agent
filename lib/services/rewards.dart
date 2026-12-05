@@ -1,19 +1,10 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../config.dart';
-
-/// Plan 2.4: referral and creator rewards, as the app sees them.
-///
-/// - Every account has a personal invite link (telesia.site/download?ref=CODE) and code. When a NEW person signs up
-///   through it (the link's ref, a hire link's ref, or the code typed at sign-up), the inviter gets extra daily allowance
-///   for a few days. The claim happens once, server-side (`claim_referral`), right after sign-in.
-/// - When someone hires your published Bot Store bot for the first time, you get a bonus too (`bot_store_hired`).
-/// - Amounts, days and caps live in the server's settings; the app only shows what `my_rewards` returns.
+/// Rewards and invites belonged to the Telesia account. This offline build has no account, so there is nothing to
+/// claim or fetch; the class keeps its shape for the screens that still ask.
 class Rewards {
   Rewards._();
   static final I = Rewards._();
@@ -21,28 +12,13 @@ class Rewards {
   static const _refKey = 'reward_pending_ref';
   static const _refSrcKey = 'reward_pending_src';
   static const _codeKey = 'reward_my_code';
-  // The same install id the bot sync uses (random per install, survives sign-out): it lets the server spot several
-  // accounts on one phone rewarding each other.
   static const _deviceKey = 'bot_sync_device';
 
-  /// What the server last said (null until the first refresh).
+  /// What the server last said (always null here).
   final state = ValueNotifier<RewardState?>(null);
 
   SharedPreferences? _p;
   String _device = '';
-  String? _myCode;
-  // Lives as long as the app (a singleton following sign-in), so it is never cancelled.
-  // ignore: cancel_subscriptions
-  StreamSubscription<AuthState>? _auth;
-  bool _claiming = false;
-
-  SupabaseClient? get _c {
-    try {
-      return Supabase.instance.client;
-    } catch (_) {
-      return null;
-    }
-  }
 
   Future<SharedPreferences> _prefs() async => _p ??= await SharedPreferences.getInstance();
 
@@ -59,30 +35,13 @@ class Rewards {
     return _device;
   }
 
-  /// My invite code as last seen (for links and footers without waiting on the network).
-  String? get myCode => _myCode;
+  /// My invite code (always null here).
+  String? get myCode => null;
 
   /// Call once at startup.
-  Future<void> init() async {
-    final p = await _prefs();
-    _myCode = p.getString(_codeKey);
-    final c = _c;
-    if (c == null) return;
-    _auth ??= c.auth.onAuthStateChange.listen((s) {
-      if (s.session != null && (s.event == AuthChangeEvent.signedIn || s.event == AuthChangeEvent.initialSession)) {
-        unawaited(onSignedIn());
-      }
-      if (s.event == AuthChangeEvent.signedOut) {
-        state.value = null;
-        _myCode = null;
-        unawaited(p.remove(_codeKey));
-      }
-    }, onError: (_) {});
-    if (c.auth.currentSession != null) unawaited(onSignedIn());
-  }
+  Future<void> init() async {}
 
-  /// A referral code from a link (invite or hire link) or typed at sign-up. Kept until claimed after sign-in.
-  /// A newer code never replaces one already waiting (the first link that brought the person wins).
+  /// A referral code from a link: kept on the phone, never sent anywhere.
   Future<void> setRef(String code, {String source = 'link', bool replace = false, bool claimNow = true}) async {
     final clean = code.trim().toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
     if (clean.length < 6 || clean.length > 12) return;
@@ -90,83 +49,23 @@ class Rewards {
     if (!replace && (p.getString(_refKey) ?? '').isNotEmpty) return;
     await p.setString(_refKey, clean);
     await p.setString(_refSrcKey, source);
-    if (claimNow && _c?.auth.currentSession != null) unawaited(claimPending());
   }
 
-  Future<void> onSignedIn() async {
-    final c = _c;
-    if (c == null) return;
-    try {
-      await c.rpc('touch_device', params: {'p_device': await deviceId(), 'p_version': AppConfig.version, 'p_platform': defaultTargetPlatform.name});
-    } catch (e) {
-      debugPrint('rewards: touch_device: $e');
-    }
-    await claimPending();
-    await refresh();
-  }
+  Future<void> onSignedIn() async {}
 
-  /// Claims a waiting referral once. Returns the server's reason (null = counted), or 'offline'.
-  Future<String?> claimPending() async {
-    if (_claiming) return 'busy';
-    final c = _c;
-    final p = await _prefs();
-    final code = p.getString(_refKey) ?? '';
-    if (c == null || c.auth.currentSession == null || code.isEmpty) return 'no_code';
-    _claiming = true;
-    try {
-      final r = await c.rpc('claim_referral', params: {
-        'p_code': code,
-        'p_source': p.getString(_refSrcKey) ?? 'link',
-        'p_device': await deviceId(),
-      }).timeout(const Duration(seconds: 20));
-      // Any answer from the server is final (counted, already, self, not new...): never try the same code again.
-      await p.remove(_refKey);
-      await p.remove(_refSrcKey);
-      final reason = r is Map ? r['reason'] : null;
-      return reason == null ? null : '$reason';
-    } catch (e) {
-      debugPrint('rewards: claim later: $e');
-      return 'offline';
-    } finally {
-      _claiming = false;
-    }
-  }
+  /// No account to claim against.
+  Future<String?> claimPending() async => 'offline';
 
-  /// Fetches today's bonus, invite link and active rewards. Never throws.
-  Future<void> refresh() async {
-    final c = _c;
-    if (c == null || c.auth.currentSession == null) return;
-    try {
-      var r = await c.rpc('my_rewards').timeout(const Duration(seconds: 20));
-      if (r is Map && (r['invite_code'] == null)) {
-        await c.rpc('my_invite').timeout(const Duration(seconds: 20));
-        r = await c.rpc('my_rewards').timeout(const Duration(seconds: 20));
-      }
-      if (r is! Map) return;
-      final s = RewardState.fromJson(Map<String, dynamic>.from(r));
-      state.value = s;
-      if (s.inviteCode != null && s.inviteCode != _myCode) {
-        _myCode = s.inviteCode;
-        await (await _prefs()).setString(_codeKey, s.inviteCode!);
-      }
-    } catch (e) {
-      debugPrint('rewards: $e');
-    }
-  }
+  /// Nothing to fetch.
+  Future<void> refresh() async {}
 
-  /// My invite link (fetched or made on first use). Null when offline and never fetched.
-  Future<String?> inviteLink() async {
-    if (state.value?.inviteLink == null) await refresh();
-    return state.value?.inviteLink ?? (_myCode == null ? null : linkFor(_myCode!));
-  }
+  /// No invite link without an account.
+  Future<String?> inviteLink() async => null;
 
   static String linkFor(String code) => 'https://telesia.site/download?ref=$code';
 
-  /// The public page of a bot (listing id or share code), carrying my invite code so a newcomer counts for me.
-  String botLink(String key) {
-    final ref = _myCode;
-    return 'https://telesia.site/b/${Uri.encodeComponent(key)}${ref == null ? '' : '?ref=$ref'}';
-  }
+  /// The public page of a bot, kept for sharing text. It is only a string, never a network call.
+  String botLink(String key) => 'https://telesia.site/b/${Uri.encodeComponent(key)}';
 
   /// The text people share to invite a friend.
   static String inviteText(String link, String code) =>
