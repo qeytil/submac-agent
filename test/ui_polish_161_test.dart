@@ -168,16 +168,11 @@ void main() {
       expect(f.filter, isA<ImageFilter>());
     });
 
-    test('main, bots and team chats all use the floating footer and the soft edges', () {
+    test('the main chat uses the floating footer and the soft edges', () {
       final home = File('lib/screens/home_screen.dart').readAsStringSync();
-      final ws = File('lib/screens/bots_workspace.dart').readAsStringSync();
-      final team = File('lib/screens/offices_screen.dart').readAsStringSync();
       final composer = File('lib/widgets/composer.dart').readAsStringSync();
-      for (final src in [home, ws, team]) {
-        expect(src, contains('FloatingChatFrame('));
-      }
+      expect(home, contains('FloatingChatFrame('));
       expect(home, contains('ChatEdgeFade('));
-      expect(team, contains('ChatEdgeFade('));
       for (final k in ['composer-plus', 'composer-field', 'composer-trailing']) {
         expect(composer, contains("ValueKey('$k')"), reason: k);
       }

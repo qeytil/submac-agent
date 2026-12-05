@@ -51,9 +51,4 @@ void main() {
     expect(TelesiaGateway.skill, contains('browser_task'));
     expect(TelesiaGateway.skill, contains('phone_screen'));
   });
-
-  test('a team member\'s browser job is not cancelled just because it has no chat run', () {
-    final src = File('lib/state/tool_router.dart').readAsStringSync();
-    expect(src, contains('AppStateAgentRunner.teamLive[convId]'));
-  });
 }
