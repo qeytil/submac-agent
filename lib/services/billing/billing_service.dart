@@ -100,7 +100,7 @@ class Billing with WidgetsBindingObserver {
 
   final BillingApi? _apiOverride;
   BillingApi? _apiReal;
-  BillingApi get api => _apiOverride ?? (_apiReal ??= SupabaseBillingApi());
+  BillingApi get api => _apiOverride ?? (_apiReal ??= LocalBillingApi());
   final Future<void> Function(Duration) _sleep;
   final DateTime Function() _now;
 

@@ -148,23 +148,8 @@ extension AppStateChat on AppState {
     await repo.deleteAllConversations();
   }
 
-  /// Deletes the account on the server and everything Telesia kept on this phone. Returns an error, or null when done.
+  /// Erases everything Telesia keeps on this phone. This offline build has no account on a server to delete.
   Future<String?> deleteAccount() async {
-    try {
-      final r = await http
-          .post(Uri.parse('${AppConfig.supabaseUrl}/functions/v1/account-delete'),
-              headers: await Cloud.headers(source: 'account'), body: jsonEncode({'confirm': 'DELETE'}))
-          .timeout(const Duration(seconds: 90));
-      if (r.statusCode != 200) {
-        try {
-          return '${(jsonDecode(r.body) as Map)['error'] ?? 'Your account couldn\'t be deleted right now. Please try again.'}';
-        } catch (_) {
-          return 'Your account couldn\'t be deleted right now. Please try again.';
-        }
-      }
-    } catch (_) {
-      return 'Telesia couldn\'t reach the server. Check your connection and try again.';
-    }
     for (final r in List.of(runs)) {
       r.stop();
     }
@@ -175,12 +160,8 @@ extension AppStateChat on AppState {
     try {
       await repo.store.wipe();
     } catch (_) {}
-    // The account is gone on the server: nothing of it stays on this phone.
     SkillSync.I.stop();
     await local.wipeAll();
-    try {
-      await Supabase.instance.client.auth.signOut();
-    } catch (_) {}
     _notify();
     return null;
   }
