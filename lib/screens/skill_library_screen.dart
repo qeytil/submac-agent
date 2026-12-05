@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 import '../services/skill_library.dart';
 import '../widgets/motion.dart';
@@ -53,6 +56,13 @@ class _SkillLibraryScreenState extends State<SkillLibraryScreen> {
             centerTitle: true,
             title: Text(widget.target == SkillLibrary.agent ? 'Skill library' : 'Skills for $_who',
                 style: TextStyle(color: p.text, fontSize: AppText.lead, fontWeight: FontWeight.w600)),
+            actions: [
+              IconButton(
+                tooltip: 'Add a skill from a link',
+                onPressed: () => _importFromLink(context),
+                icon: Icon(Icons.add_link_rounded, color: p.text),
+              ),
+            ],
           ),
           body: RefreshIndicator(
             onRefresh: lib.refresh,
@@ -113,6 +123,61 @@ class _SkillLibraryScreenState extends State<SkillLibraryScreen> {
     }
     final e = await SkillLibrary.I.install(t, s.id);
     if (e != null && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e)));
+  }
+
+  /// Installs a skill the user got from a link: a raw skill JSON ({"id","name","desc","body"}) whose body is the
+  /// full method, or a plain markdown/SKILL file whose whole text becomes the method. Saved on this phone only.
+  Future<void> _importFromLink(BuildContext context) async {
+    final c = TextEditingController();
+    final url = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add a skill from a link'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(hintText: 'https://…/skill.json or SKILL.md'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Add')),
+        ],
+      ),
+    );
+    c.dispose();
+    if (url == null || url.isEmpty) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final r = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 25));
+      if (r.statusCode != 200) {
+        messenger.showSnackBar(SnackBar(content: Text('Could not download it (HTTP ${r.statusCode}).')));
+        return;
+      }
+      final text = utf8.decode(r.bodyBytes);
+      String id = '';
+      String name = '';
+      String desc = '';
+      var body = text;
+      try {
+        final j = jsonDecode(text);
+        if (j is Map) {
+          body = '${j['body'] ?? j['instructions'] ?? j['content'] ?? text}';
+          id = '${j['id'] ?? ''}';
+          name = '${j['name'] ?? j['title'] ?? ''}';
+          desc = '${j['desc'] ?? j['description'] ?? ''}';
+        }
+      } catch (_) {}
+      if (id.trim().isEmpty) {
+        final last = Uri.parse(url).pathSegments.isEmpty ? 'imported-skill' : Uri.parse(url).pathSegments.last;
+        id = last.replaceAll(RegExp(r'\.(json|md|txt)$', caseSensitive: false), '');
+      }
+      if (name.trim().isEmpty) name = id.replaceAll(RegExp(r'[-_]+'), ' ');
+      final e = await SkillLibrary.I.save(widget.target, id: id, name: name, desc: desc, body: body);
+      messenger.showSnackBar(SnackBar(content: Text(e ?? '"$name" is in your skills now.')));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Could not download that link.')));
+    }
   }
 
   Future<void> _open(BuildContext context, LibSkill s) async {

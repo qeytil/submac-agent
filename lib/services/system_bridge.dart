@@ -252,7 +252,7 @@ class SystemBridge {
   /// Removes one posted notification by its id (an approval card that is no longer waiting).
   Future<void> cancelNotice(int id) async {
     try {
-      await _call('ringCancel', {'id': id});
+      await _call('cancelNotice', {'id': id});
     } catch (_) {}
   }
   /// Turns the "Telesia is active" foreground service on or off.

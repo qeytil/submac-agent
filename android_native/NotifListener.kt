@@ -41,39 +41,6 @@ class NotifListener : NotificationListenerService() {
         }
     }
 
-    /** A bot asked to be told about notifications like this one (at most once per 10 minutes per watch). */
-    private fun botWatch(pkg: String, app: String, title: String, text: String, chat: String = "") {
-        try {
-            val prefs = getSharedPreferences("telesia_bots", Context.MODE_PRIVATE)
-            val arr = JSONArray(prefs.getString("watches", "[]") ?: "[]")
-            if (arr.length() == 0) return
-            val hay = (title + " " + text).lowercase()
-            val now = System.currentTimeMillis()
-            for (i in 0 until arr.length()) {
-                val w = arr.getJSONObject(i)
-                val wa = w.optString("app").lowercase()
-                val kw = w.optString("kw").lowercase()
-                if (wa.isNotEmpty() && !app.lowercase().contains(wa) && !pkg.lowercase().contains(wa)) continue
-                if (kw.isNotEmpty() && !hay.contains(kw)) continue
-                // A WhatsApp watch can name a chat or contact: only that chat wakes the bot.
-                val wc = w.optString("chat").lowercase()
-                if (wc.isNotEmpty() && !(chat.ifEmpty { title }).lowercase().contains(wc)) continue
-                // WhatsApp watches wake per chat at most every 2 minutes (customers write in bursts); others every 10.
-                val key = "last_" + w.optString("bot") + "_" + w.optString("id") + (if (chat.isNotEmpty()) "_" + chat.lowercase().hashCode() else "")
-                val gap = if (chat.isNotEmpty()) 2 * 60_000L else 10 * 60_000L
-                if (now - prefs.getLong(key, 0L) < gap) continue
-                prefs.edit().putLong(key, now).apply()
-                val e = JSONObject().apply {
-                    put("bot", w.optString("bot")); put("id", w.optString("id"))
-                    put("app", app); put("title", title.take(200)); put("text", text.take(500))
-                    if (chat.isNotEmpty()) { put("chat", chat.take(120)); put("pkg", pkg) }
-                }
-                TaskService.start(this, "A bot is looking at a notification")
-                Bridge.send("notifEvent", e.toString())
-            }
-        } catch (_: Throwable) {}
-    }
-
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         try {
             if (sbn.packageName == packageName) return
@@ -95,16 +62,9 @@ class NotifListener : NotificationListenerService() {
                 put("text", text.take(600))
                 put("time", sbn.postTime)
             })
-            if (WhatsApp.isWa(sbn.packageName)) {
-                // WhatsApp: kept per chat in Telesia's phone-only store; watches see the new message itself.
-                if (!WhatsApp.capturing(this)) {
-                    botWatch(sbn.packageName, label, title, text)
-                } else {
-                    val got = try { WhatsApp.capture(this, sbn) } catch (_: Throwable) { null }
-                    if (got != null) botWatch(sbn.packageName, label, got.first, got.second, got.first)
-                }
-            } else {
-                botWatch(sbn.packageName, label, title, text)
+            // WhatsApp: kept per chat in Telesia's phone-only store, so it can answer "what did I miss?".
+            if (WhatsApp.isWa(sbn.packageName) && WhatsApp.capturing(this)) {
+                try { WhatsApp.capture(this, sbn) } catch (_: Throwable) {}
             }
         } catch (_: Throwable) {}
     }

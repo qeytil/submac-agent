@@ -145,39 +145,16 @@ object Bridge {
                         )
                         result.success(true)
                     }
-                    // ---- bots: calls, messages, notification watches ----
-                    "ring" -> {
-                        Notifier.ring(
-                            ctx,
-                            call.argument<Int>("id") ?: 9100,
-                            call.argument<String>("bot") ?: "",
-                            call.argument<String>("name") ?: "Telesia",
-                            call.argument<String>("reason") ?: "",
-                            call.argument<Boolean>("full") ?: false
-                        )
+                    "cancelNotice" -> {
+                        Notifier.cancelNotice(ctx, call.argument<Int>("id") ?: 0)
                         result.success(true)
                     }
-                    "ringCancel" -> {
-                        Notifier.ringCancel(ctx, call.argument<Int>("id") ?: 0)
-                        result.success(true)
-                    }
-                    "notifyBot" -> {
-                        Notifier.bot(
-                            ctx,
-                            call.argument<Int>("id") ?: 9200,
-                            call.argument<String>("name") ?: "Telesia",
-                            call.argument<String>("body") ?: "",
-                            call.argument<String>("payload") ?: "",
-                            call.argument<Boolean>("reply") ?: false
-                        )
-                        result.success(true)
-                    }
-                    // Who it is from decides the channel and look (docs/notifications.md): agent | bots.
+                    // Who it is from decides the channel and look (docs/notifications.md).
                     "notifyFrom" -> {
                         Notifier.from(
                             ctx,
                             call.argument<Int>("id") ?: 9200,
-                            call.argument<String>("channel") ?: Notifier.BOTS,
+                            call.argument<String>("channel") ?: Notifier.AGENT,
                             call.argument<String>("title") ?: "Telesia",
                             call.argument<String>("body") ?: "",
                             call.argument<String>("payload") ?: "",
@@ -186,37 +163,6 @@ object Bridge {
                             (call.argument<Number>("color") ?: 0).toLong().toInt(),
                             call.argument<Boolean>("high") ?: false
                         )
-                        result.success(true)
-                    }
-                    // A team chat post: one conversation per team, inline Reply.
-                    "notifyTeam" -> {
-                        Notifier.team(
-                            ctx,
-                            call.argument<Int>("id") ?: 9700,
-                            call.argument<String>("team") ?: "",
-                            call.argument<String>("name") ?: "Team",
-                            call.argument<String>("sender") ?: "",
-                            call.argument<String>("text") ?: "",
-                            call.argument<String>("initial") ?: "",
-                            (call.argument<Number>("color") ?: 0).toLong().toInt(),
-                            call.argument<Boolean>("needs") ?: false
-                        )
-                        result.success(true)
-                    }
-                    "notifyApproval" -> {
-                        Notifier.approval(
-                            ctx,
-                            call.argument<Int>("id") ?: 9900,
-                            call.argument<String>("approval") ?: "",
-                            call.argument<String>("name") ?: "Telesia",
-                            call.argument<String>("title") ?: "",
-                            call.argument<String>("body") ?: ""
-                        )
-                        result.success(true)
-                    }
-                    "setNotifWatches" -> {
-                        ctx.getSharedPreferences("telesia_bots", Context.MODE_PRIVATE).edit()
-                            .putString("watches", call.argument<String>("json") ?: "[]").apply()
                         result.success(true)
                     }
                     // ---- real hands in the in-app browser ----

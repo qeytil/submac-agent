@@ -66,11 +66,11 @@ class _CalmT extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final s = size.width;
     final paint = Paint()..color = color;
-    // The proportions of the vector master, in a 1024 box: bar 296..728 x 312..445, stem 462..595 x 312..744.
+    // The proportions of the vector master, in a 1024 box: bar 296..728 x 312..420, stem 458..566 x 312..744.
     final bar = RRect.fromRectAndRadius(
-        Rect.fromLTWH(s * 0.289, s * 0.305, s * 0.422, s * 0.130), Radius.circular(s * 0.065));
+        Rect.fromLTWH(s * 0.289, s * 0.305, s * 0.422, s * 0.106), Radius.circular(s * 0.053));
     final stem = RRect.fromRectAndRadius(
-        Rect.fromLTWH(s * 0.451, s * 0.305, s * 0.130, s * 0.422), Radius.circular(s * 0.065));
+        Rect.fromLTWH(s * 0.447, s * 0.305, s * 0.106, s * 0.422), Radius.circular(s * 0.053));
     canvas.drawRRect(bar, paint);
     canvas.drawRRect(stem, paint);
   }

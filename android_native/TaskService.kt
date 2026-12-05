@@ -178,36 +178,11 @@ class AlarmReceiver : BroadcastReceiver() {
             TaskService.stop(ctx)
             return
         }
-        // "Decline" on a bot's ringing call: stop ringing and tell the bot (it sends a text instead).
-        val declined = intent.getStringExtra("decline")
-        if (declined != null) {
-            Notifier.ringCancel(ctx, intent.getIntExtra("note", 0))
-            TelesiaApp.engine(ctx)
-            Bridge.send("botDecline", declined)
-            return
-        }
-        // A bot's call rang out with no answer.
-        val missed = intent.getStringExtra("missed")
-        if (missed != null) {
-            val note = intent.getIntExtra("note", 0)
-            Notifier.missed(ctx, note, missed, intent.getStringExtra("name") ?: "Telesia", intent.getStringExtra("reason") ?: "")
-            if (TelesiaApp.engineIfRunning() != null) Bridge.send("botMissed", missed)
-            return
-        }
-        // Approve / Deny on a bot's request.
-        val approval = intent.getStringExtra("approval")
-        if (approval != null) {
-            Notifier.ringCancel(ctx, intent.getIntExtra("note", 0))
-            TelesiaApp.engine(ctx)
-            Bridge.send("approval", mapOf("id" to approval, "ok" to intent.getBooleanExtra("ok", false)))
-            return
-        }
-        // A reply typed right in a bot's notification.
+        // A reply typed right in a notification.
         val replyTo = intent.getStringExtra("reply_to")
         if (replyTo != null) {
             val text = android.app.RemoteInput.getResultsFromIntent(intent)?.getCharSequence("reply_text")?.toString()?.trim() ?: ""
             val name = intent.getStringExtra("name") ?: "Telesia"
-            Notifier.replied(ctx, intent.getIntExtra("note", 0), name, text, replyTo)
             if (text.isNotEmpty()) {
                 // The app may be closed: the foreground service and its wake lock carry the answer (headless engine).
                 TaskService.start(ctx, "$name · Your reply")
