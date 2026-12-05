@@ -669,7 +669,7 @@ class _HelpPage extends StatelessWidget {
           onTap: () => open('mailto:${AppConfig.supportEmail}?subject=Telesia%20Agent%20${AppConfig.version}'),
         ),
         ListTile(
-          title: Text(ft('Open source on GitHub')),
+          title: Text(tr('Open source on GitHub')),
           subtitle: const Text('Star it, report bugs, or contribute'),
           trailing: Icon(Icons.open_in_new_rounded, color: p.muted),
           onTap: () => open('https://github.com/qeytil/submac-agent'),
