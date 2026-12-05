@@ -1,7 +1,9 @@
 class AppConfig {
   static const appName = 'Telesia';
   /// Shown in Settings; keep in step with pubspec.yaml (test/version_sync_test.dart guards this).
-  static const version = '1.13.156';
+  static const version = '1.13.157';
+  /// Public files the app can always reach without any backend: the skill catalog, and the update manifest.
+  static const publicBase = 'https://pub-31f968bd956346739e17847989d79da2.r2.dev';
   static const supportEmail = 'contact@telesia.site';
   static const privacyUrl = 'https://telesia.site/telesiagent/privacypolicy';
   static const termsUrl = 'https://telesia.site/telesiaagent/termsofuse';

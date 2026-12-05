@@ -63,7 +63,7 @@ class SkillLibrary extends ChangeNotifier {
   SkillLibrary._();
   static final SkillLibrary I = SkillLibrary._();
 
-  static const base = '${AppConfig.supabaseUrl}/storage/v1/object/public/skills';
+  static const base = '${AppConfig.publicBase}/skills';
   /// Who a skill is installed for: the main agent, or a bot by its id.
   static const agent = 'agent';
 
