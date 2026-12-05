@@ -37,8 +37,15 @@ jobs:
         run: grep -E '^(---|\+\+\+) [^ ]' patch.diff | sort | uniq | head -60
 
       - name: Apply
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git apply --check patch.diff
+          if ! git apply --check patch.diff 2>apply.err; then
+            { echo "## Patch apply failed"; echo; echo '```'; head -60 apply.err; echo '```'; } > body.md
+            gh issue comment 44 --body-file body.md || true
+            echo "::error::git apply --check failed"
+            exit 1
+          fi
           git apply patch.diff
           git status --short | head -60
 
