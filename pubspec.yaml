@@ -11,7 +11,6 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
-  supabase_flutter: ^2.18.3
   provider: ^6.1.2
   http: ^1.5.0
   shared_preferences: ^2.3.2
@@ -50,9 +49,6 @@ dependencies:
   # v1.13.50 (ECO): readable web pages and office files (Word/Excel/PowerPoint/OpenDocument/EPUB) as text, on the phone.
   html: ^0.15.4
   xml: ^6.5.0
-  # v1.13.12: FCM push (plan 2.1). Firebase options are set in Dart (no google-services plugin).
-  firebase_core: ^4.15.2
-  firebase_messaging: ^16.7.1
   # v1.13.92: videos play inline in the chat.
   video_player: ^2.14.1
   # v1.14: the agent loop runs on Genkit Dart (stable core only: generate, tools, interrupts, middleware).
