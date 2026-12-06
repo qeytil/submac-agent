@@ -13,7 +13,7 @@ import 'markdown_view.dart';
 import 'motion.dart';
 import '../ui/tokens.dart';
 
-const _ua = 'TelesiaAgent/1.7 (com.telesia.app; Android)';
+const _ua = 'TelesiaAgent/1.7 (com.telesia.ai; Android)';
 
 /// Free, instant pictures from Wikipedia and Wikimedia Commons (public, no key, no image generation).
 /// Order: the article's own lead picture, then a Wikipedia search, then a Commons file search.

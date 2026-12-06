@@ -1,4 +1,4 @@
-package com.telesia.app
+package com.telesia.ai
 
 import android.content.ComponentName
 import android.content.Context

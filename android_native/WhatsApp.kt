@@ -1,4 +1,4 @@
-package com.telesia.app
+package com.telesia.ai
 
 import android.app.KeyguardManager
 import android.app.Notification

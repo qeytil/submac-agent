@@ -79,7 +79,7 @@ share = '''</intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="com.telesia.app" android:host="login-callback"/>
+                <data android:scheme="com.telesia.ai" android:host="login-callback"/>
             </intent-filter>
             <!-- "Hire in Telesia" from a public bot page: telesia://hire?bot=<code>&ref=<ref> -->
             <intent-filter>
@@ -144,11 +144,11 @@ components = '''
             <intent-filter><action android:name="com.google.android.c2dm.intent.RECEIVE"/></intent-filter>
         </receiver>
         <!-- Files Telesia shares into WhatsApp: read-only, one-time grants, never exported. -->
-        <provider android:name=".WaFiles" android:authorities="com.telesia.app.wafiles"
+        <provider android:name=".WaFiles" android:authorities="com.telesia.ai.wafiles"
             android:exported="false" android:grantUriPermissions="true"/>
         <!-- In-app updates: the joined update file for the installer (read-only, one-time grants, never exported),
              and DownloadManager's "download finished" broadcast (sent from the system, so exported). -->
-        <provider android:name=".UpdateFiles" android:authorities="com.telesia.app.updates"
+        <provider android:name=".UpdateFiles" android:authorities="com.telesia.ai.updates"
             android:exported="false" android:grantUriPermissions="true"/>
         <receiver android:name=".UpdateDone" android:exported="true">
             <intent-filter><action android:name="android.intent.action.DOWNLOAD_COMPLETE"/></intent-filter>
@@ -165,7 +165,7 @@ open(M, "w").write(s)
 # ---------------- native code + resources ----------------
 for f in glob.glob("android/app/src/main/**/MainActivity.*", recursive=True):
     os.remove(f)
-kdir = "android/app/src/main/kotlin/com/telesia/app"
+kdir = "android/app/src/main/kotlin/com/telesia/ai"
 os.makedirs(kdir, exist_ok=True)
 for f in glob.glob("android_native/*.kt"):
     shutil.copy(f, os.path.join(kdir, os.path.basename(f)))
@@ -182,11 +182,11 @@ for f in glob.glob("android_native/res/**/*", recursive=True):
 # Older templates (build.gradle, Groovy) are still handled so a pinned older SDK keeps working.
 KTS = os.path.exists(G + ".kts")
 G = G + ".kts" if KTS else G
-APP_ID = "com.telesia.app"
+APP_ID = "com.telesia.ai"
 g = open(G).read()
 for wrong in ("com.submac.agent", "com.telesia.agent"):
     g = g.replace('"%s"' % wrong, '"%s"' % APP_ID)
-assert '"com.telesia.app"' in g, "gradle identity not found (namespace/applicationId)"
+assert '"com.telesia.ai"' in g, "gradle identity not found (namespace/applicationId)"
 
 for a, b in [
     ("compileSdk = flutter.compileSdkVersion", "compileSdk = flutter.compileSdkVersion"),

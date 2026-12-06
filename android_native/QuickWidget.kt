@@ -1,4 +1,4 @@
-package com.telesia.app
+package com.telesia.ai
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager

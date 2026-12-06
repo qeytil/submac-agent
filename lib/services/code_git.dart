@@ -295,7 +295,7 @@ class CodeGit {
   /// A Flutter project made on the phone has no android/ or web/ folder: the build makes them (existing files stay).
   static const _create = '      - name: Platform folders\n        run: |\n'
       '          N=\$(grep -m1 "^name:" pubspec.yaml | awk \'{print \$2}\')\n'
-      '          [ -d android ] && [ -d web ] || flutter create . --project-name "\$N" --platforms=android,web --org com.telesia.app\n';
+      '          [ -d android ] && [ -d web ] || flutter create . --project-name "\$N" --platforms=android,web --org com.telesia.ai\n';
 
   /// The workflow file for a build (pure; unit tested). target: apk | aab | web | test.
   static String? workflowFor(String kind, String target) {
