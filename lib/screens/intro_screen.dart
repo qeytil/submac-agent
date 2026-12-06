@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../services/intro_sound.dart';
-import '../theme.dart';
 import '../ui/i18n.dart';
 import '../ui/intro_motion.dart';
 import '../ui/motion.dart';
@@ -181,7 +180,15 @@ class IntroWordmark extends StatelessWidget {
           child: Text(
             IntroMotion.word,
             textDirection: TextDirection.ltr,
-            style: Brand.serif(size: IntroMotion.wordSize, color: IntroMotion.ink, height: 1.1),
+            // Plain Arial (falling back to the phone's sans) so the wordmark's T is the clean, familiar shape.
+            style: const TextStyle(
+              fontFamily: 'Arial',
+              fontFamilyFallback: ['Roboto', 'Helvetica', 'sans-serif'],
+              fontSize: IntroMotion.wordSize,
+              fontWeight: FontWeight.w700,
+              color: IntroMotion.ink,
+              height: 1.1,
+            ),
           ),
         ),
       ),
